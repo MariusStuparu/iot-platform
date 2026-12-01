@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.14,<2",
-    "asyncpg>=0.29,<1",
+    "asyncpg>=0.32.0,<1",
     "fastapi>=0.141.1,<1",
     "langchain[anthropic]>=1.2.10",
     "prometheus-fastapi-instrumentator>=7.1.0",

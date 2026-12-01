@@ -5,7 +5,7 @@ description = "Cold storage exporter that moves aging sensor data from Timescale
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    "asyncpg>=0.29,<1",
+    "asyncpg>=0.32.0,<1",
     "minio>=7.2,<8",
     "pydantic-settings>=2.15.0,<3",
     "pyarrow>=18.0,<24",

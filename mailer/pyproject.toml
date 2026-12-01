@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "aiosmtplib>=3.0,<5",
-    "asyncpg>=0.29,<1",
+    "asyncpg>=0.32.0,<1",
     "pillow>=10.1,<13",
     "prometheus-client>=0.20,<1",
     "pydantic-settings>=2.15.0,<3",
