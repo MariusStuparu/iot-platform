@@ -269,7 +269,7 @@ Service carries a NodePort at all. Same for cross-cluster Prometheus scraping Ga
 - **A continuous aggregate snapshots `device_name`/`room_name` per bucket, so a rename splits one device into two rows forever.** `plug_power_hourly` carries both names for device 189 (`PLUG dryer` →
   `PLUG dryer+ac`) and device 210 (`PLUG tv` → `PLUG dell_charger`), which showed up as duplicate appliances in the first energy report. `plug_energy_hourly` deliberately omits both columns; join
   `devices` at query time, which is the authority anyway (the ingester upserts it on every message).
-- **`sensor_hourly` does not exist.** It is referenced in this file, `README.md` and `ARTCHITECTURE.md` as a continuous aggregate, but is in neither `db/init.sql` nor any Alembic migration. The real
+- **`sensor_hourly` does not exist.** It is referenced in this file and `README.md` as a continuous aggregate, but is in neither `db/init.sql` nor any Alembic migration. The real
   rollups are `temp_hour_avg`, `humid_hourly`, `motion_hourly`, `hue_lights_hourly`, `batteries_drain`, `exterior_sensors`, `wind_direction_hourly`, `plug_power_hourly`, `plug_current_hourly` and
   `plug_voltage_hourly`. Do not write a query against `sensor_hourly`.
 - **`llm-analyst` and `archiver` do not use APScheduler**, despite the tree above listing it for llm-analyst. Both hand-roll `_seconds_until(...)` + `await asyncio.sleep(...)` in UTC; only `ingester`
