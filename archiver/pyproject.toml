@@ -8,7 +8,7 @@ dependencies = [
     "asyncpg>=0.29,<1",
     "minio>=7.2,<8",
     "pydantic-settings>=2.15.0,<3",
-    "pyarrow>=18.0,<24",
+    "pyarrow>=26.0.1,<27",
     "prometheus-client>=0.20,<1",
     "structlog",
 ]
