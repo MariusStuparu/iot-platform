@@ -10,7 +10,7 @@ dependencies = [
     "pydantic-settings>=2.15.0,<3",
     "prometheus-client>=0.20,<1",
     "structlog",
-    "anthropic>=0.84,<1",
+    "anthropic>=2.13.0,<3",
 ]
 
 [tool.setuptools.packages.find]
