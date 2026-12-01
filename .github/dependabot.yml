@@ -1,0 +1,131 @@
+# Dependabot version updates.
+# https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+#
+# Merging a Dependabot PR deploys nothing — images are built and pushed by
+# `just build-deploy <app>` from a workstation. After merging, rebuild the services
+# the PR touched (and for scikit-learn/joblib, retrain — see the uv block).
+
+version: 2
+
+updates:
+  # Python: one uv workspace, one lockfile at the root covering every service
+  # (api, archiver, ingester, llm-analyst, mailer, midea-bridge, ml, ml-analyst,
+  # weather-bridge). Dependabot runs uv itself, so uv.lock stays consistent.
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Bucharest"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(python)"
+    # Wait a week before proposing a freshly published version: most malicious or
+    # broken releases are yanked within days.
+    cooldown:
+      default-days: 7
+    groups:
+      # Kept apart from everything else on purpose: ml-analyst unpickles a model
+      # bundle trained by ml/ with the same scikit-learn. Bumping it means
+      # `just train` (new bundle) and `just build-deploy ml-analyst` together, or the
+      # pod loads models pickled by a different version.
+      ml-pickle:
+        patterns:
+          - "scikit-learn"
+          - "joblib"
+          - "numpy"
+      python-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+      # Majors are left as one PR per package — each needs reading.
+
+  # Dashboard (SolidJS + Vite, pnpm — Dependabot reads pnpm-lock.yaml via "npm").
+  - package-ecosystem: "npm"
+    directory: "/dashboard"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Bucharest"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(dashboard)"
+    # Wait a week before proposing a freshly published version: most malicious or
+    # broken releases are yanked within days.
+    cooldown:
+      default-days: 7
+    groups:
+      dashboard-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Container base images in every Dockerfile, plus the third-party images pinned in
+  # the k8s manifests (garage, busybox, curl init containers). Our own
+  # mariusstuparu/iot-platform_*:latest images are not versioned and are skipped.
+  - package-ecosystem: "docker"
+    directories:
+      - "/api"
+      - "/archiver"
+      - "/dashboard"
+      - "/db"
+      - "/ingester"
+      - "/llm-analyst"
+      - "/mailer"
+      - "/midea-bridge"
+      - "/ml-analyst"
+      - "/mosquitto"
+      - "/tado-local"
+      - "/weather-bridge"
+      - "/k8s"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Bucharest"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(docker)"
+    # Wait a week before proposing a freshly published version: most malicious or
+    # broken releases are yanked within days.
+    cooldown:
+      default-days: 7
+    groups:
+      base-images:
+        patterns:
+          - "*"
+    ignore:
+      # The Python version is a project decision, not a routine bump:
+      # requires-python, the shared uv.lock and pyright's pythonVersion all pin
+      # 3.14, and tado-local stays on 3.12 for its upstream package.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Node is a build stage only; move LTS lines deliberately.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+      # Garage runs on the NAS cluster (apply with --context default) and a major
+      # can change the on-disk format or layout — upgrade by hand, per
+      # docs/garage-migration.md, not from a PR.
+      - dependency-name: "dxflrs/garage"
+        update-types: ["version-update:semver-major"]
+
+  # The CI workflow's actions are pinned by commit SHA; this keeps the pins (and
+  # their version comments) current.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Bucharest"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(actions)"
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"

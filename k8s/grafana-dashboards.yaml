@@ -1,0 +1,171 @@
+# Dashboards provisioned as code, loaded by the existing Grafana sidecar
+# (sidecar.dashboards.enabled: true in k8s/monitoring-values.yaml) via the
+# grafana_dashboard: "1" label — same mechanism k8s/grafana-alerts.yaml uses
+# for alert rules via grafana_alert: "1", applied here to dashboards instead
+# of hand-importing through the UI.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-kiosk-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  kiosk-overview.json: |
+    {
+      "annotations": { "list": [] },
+      "editable": true,
+      "fiscalYearStartMonth": 0,
+      "graphTooltip": 0,
+      "id": null,
+      "links": [],
+      "liveNow": false,
+      "panels": [
+        {
+          "id": 1,
+          "type": "stat",
+          "title": "",
+          "gridPos": { "h": 2, "w": 24, "x": 0, "y": 0 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [
+            { "refId": "A", "instant": true, "expr": "sum(kube_node_status_condition{condition=\"Ready\", status=\"true\", job=\"kube-state-metrics\"})" },
+            { "refId": "B", "instant": true, "expr": "sum(kube_node_status_condition{condition=\"Ready\", status=\"true\", job=\"beehive-kube-state-metrics\"})" }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] },
+              "color": { "mode": "thresholds" }
+            },
+            "overrides": [
+              { "matcher": { "id": "byFrameRefID", "options": "A" }, "properties": [ { "id": "mappings", "value": [ { "type": "value", "options": { "0": { "text": "RPi5: Down" }, "1": { "text": "RPi5: Ready" } } } ] } ] },
+              { "matcher": { "id": "byFrameRefID", "options": "B" }, "properties": [ { "id": "mappings", "value": [ { "type": "value", "options": { "0": { "text": "Beehive: Down" }, "1": { "text": "Beehive: Ready" } } } ] } ] }
+            ]
+          },
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "value", "colorMode": "background", "graphMode": "none", "justifyMode": "auto", "orientation": "vertical" }
+        },
+        {
+          "id": 5,
+          "type": "stat",
+          "title": "",
+          "gridPos": { "h": 2, "w": 24, "x": 0, "y": 2 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [
+            { "refId": "A", "instant": true, "expr": "sum(ALERTS{alertname=\"GarageDown\", alertstate=\"firing\"}) or vector(0)" },
+            { "refId": "B", "instant": true, "expr": "sum(ALERTS{alertname=\"WeatherStationStale\", alertstate=\"firing\"}) or vector(0)" },
+            { "refId": "D", "instant": true, "expr": "sum(ALERTS{alertname=\"FibaroBridgeStale\", alertstate=\"firing\"}) or vector(0)" }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] },
+              "color": { "mode": "thresholds" }
+            },
+            "overrides": [
+              { "matcher": { "id": "byFrameRefID", "options": "A" }, "properties": [ { "id": "displayName", "value": "Cold Storage" } ] },
+              { "matcher": { "id": "byFrameRefID", "options": "B" }, "properties": [ { "id": "displayName", "value": "Weather Station Stale" } ] },
+              { "matcher": { "id": "byFrameRefID", "options": "D" }, "properties": [ { "id": "displayName", "value": "Fibaro Bridge" } ] }
+            ]
+          },
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "name", "colorMode": "background", "graphMode": "none", "justifyMode": "auto", "orientation": "vertical" }
+        },
+        {
+          "id": 9,
+          "type": "timeseries",
+          "title": "RPi5 CPU Utilization / Temperature",
+          "gridPos": { "h": 6, "w": 24, "x": 0, "y": 4 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [
+            { "refId": "A", "expr": "100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\", job=\"node-exporter\"}[5m])) * 100)", "legendFormat": "CPU %" },
+            { "refId": "B", "expr": "node_thermal_zone_temp{job=\"node-exporter\", type=\"cpu-thermal\"}", "legendFormat": "CPU Temp" }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
+              "max": 100,
+              "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 15, "gradientMode": "opacity" }
+            },
+            "overrides": [
+              { "matcher": { "id": "byFrameRefID", "options": "B" }, "properties": [
+                { "id": "unit", "value": "celsius" },
+                { "id": "min", "value": null },
+                { "id": "max", "value": null },
+                { "id": "custom.axisPlacement", "value": "right" }
+              ] }
+            ]
+          },
+          "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+        },
+        {
+          "id": 3,
+          "type": "table",
+          "title": "Unhealthy Pods",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 10 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [
+            { "refId": "A", "instant": true, "format": "table", "expr": "kube_pod_status_phase{phase!~\"Running|Succeeded\"} == 1" }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": { "Time": true, "__name__": true, "Value": true, "container": true, "uid": true },
+                "renameByName": { "job": "cluster" }
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": { "id": "byName", "options": "cluster" },
+                "properties": [
+                  { "id": "mappings", "value": [ { "type": "value", "options": { "kube-state-metrics": { "text": "rpi5-server" }, "beehive-kube-state-metrics": { "text": "beehive" } } } ] }
+                ]
+              }
+            ]
+          },
+          "options": { "showHeader": true }
+        },
+        {
+          "id": 4,
+          "type": "table",
+          "title": "Pod Restarts (last 1h)",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 10 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [
+            { "refId": "A", "instant": true, "format": "table", "expr": "increase(kube_pod_container_status_restarts_total{job=~\"kube-state-metrics|beehive-kube-state-metrics\"}[1h]) > 0" }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": { "Time": true, "__name__": true, "uid": true },
+                "renameByName": { "job": "cluster", "Value": "restarts (1h)" }
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": { "id": "byName", "options": "cluster" },
+                "properties": [
+                  { "id": "mappings", "value": [ { "type": "value", "options": { "kube-state-metrics": { "text": "rpi5-server" }, "beehive-kube-state-metrics": { "text": "beehive" } } } ] }
+                ]
+              }
+            ]
+          },
+          "options": { "showHeader": true }
+        }
+      ],
+      "refresh": "30s",
+      "schemaVersion": 39,
+      "tags": ["kiosk"],
+      "templating": { "list": [] },
+      "time": { "from": "now-15m", "to": "now" },
+      "timepicker": {},
+      "timezone": "browser",
+      "title": "Kiosk Overview",
+      "uid": "kiosk-overview",
+      "version": 1
+    }

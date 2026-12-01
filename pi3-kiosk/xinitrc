@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs as the `kiosk` user's ~/.xinitrc, launched by kiosk.service via `startx`.
+xset s off
+xset s noblank
+xset -dpms
+unclutter -idle 0.5 -root &
+openbox-session &
+exec chromium \
+  --kiosk \
+  --noerrdialogs \
+  --disable-infobars \
+  --no-first-run \
+  --disable-session-crashed-bubble \
+  --overscroll-history-navigation=0 \
+  --check-for-update-interval=31536000 \
+  http://192.168.0.219:30807/d/kiosk-overview/kiosk-overview

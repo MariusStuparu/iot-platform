@@ -1,0 +1,108 @@
+# Pull-request gate: every Python test suite, the pyright typecheck, and the HC3 Lua
+# scene harnesses. Make "CI gate" (the last job) the one required status check on
+# main — it fails if any job above it failed or was skipped.
+#
+# Nothing here touches the clusters: no secrets, no kubectl, no image builds.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python tests + typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # llama-cpp-python (llm-analyst) ships as an sdist and compiles llama.cpp. The
+      # built wheel lands in the uv cache and is reused across runs — so it must not
+      # be tuned to whichever runner CPU built it, or a later run on different
+      # hardware could die with an illegal instruction on import.
+      CMAKE_ARGS: "-DGGML_NATIVE=OFF"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Python itself comes from .python-version (3.14.3); uv installs it.
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install the workspace (all services + dev group)
+        run: uv sync --frozen
+
+      # Each suite runs in its own pytest process: several services ship a
+      # top-level `src` package, and one session would import the first one it
+      # meets for all of them. Suites are discovered, so a new service's tests/
+      # directory joins the gate without editing this file.
+      - name: Test suites
+        run: |
+          failed=""
+          for tests in */tests; do
+            ls "$tests"/test_*.py >/dev/null 2>&1 || continue   # fibaro/tests is Lua
+            echo "::group::${tests%/tests}"
+            if ! uv run --frozen --no-sync pytest "$tests" -q -p no:cacheprovider; then
+              failed="$failed ${tests%/tests}"
+            fi
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::Test suites failed:$failed"
+            exit 1
+          fi
+
+      # Same pinned version as `just typecheck` — keep the two in step; a pyright
+      # upgrade can add rules and turn a green tree red.
+      - name: Typecheck (pyright)
+        run: uvx pyright@1.1.411
+
+  lua:
+    name: Lua scene harnesses (Lua 5.3, as on HC3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 5.3 is what the HC3 runs. `just test-lua` locally uses whatever `lua` is
+      # installed (5.5 on the dev Mac); this job is the check against the real one.
+      - uses: leafo/gh-actions-lua@6919171ccf181b826f44b9bca76307b577217377 # v13.0.0
+        with:
+          luaVersion: "5.3"
+
+      - name: Run harnesses
+        run: |
+          set -e
+          for harness in fibaro/tests/*_harness.lua; do
+            echo "::group::$harness"
+            lua "$harness"
+            echo "::endgroup::"
+          done
+
+  gate:
+    name: CI gate
+    if: always()
+    needs: [python, lua]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All checks passed
+        env:
+          PYTHON_RESULT: ${{ needs.python.result }}
+          LUA_RESULT: ${{ needs.lua.result }}
+        run: |
+          echo "python: $PYTHON_RESULT, lua: $LUA_RESULT"
+          [ "$PYTHON_RESULT" = "success" ] && [ "$LUA_RESULT" = "success" ]

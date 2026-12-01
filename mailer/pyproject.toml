@@ -1,0 +1,22 @@
+[project]
+name = "mailer"
+version = "0.1.0"
+description = "Scheduled email reporter that formats existing TimescaleDB facts into daily insight and monthly energy digests."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "aiosmtplib>=3.0,<5",
+    "asyncpg>=0.29,<1",
+    "pillow>=10.1,<13",
+    "prometheus-client>=0.20,<1",
+    "pydantic-settings>=2.15.0,<3",
+    "structlog",
+    "tzdata>=2024.1",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

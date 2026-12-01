@@ -1,0 +1,3 @@
+# router-ddns: re-arm the router's cpanel-ddns cron after a router reboot (README § Surviving a reboot).
+# The key's forced command on the router is rearm.sh, so the remote command here is ignored.
+*/30 * * * * ssh -i ~/.ssh/router_rearm -p 2222 -o BatchMode=yes -o ConnectTimeout=15 admin@192.168.0.1 rearm >/dev/null 2>&1

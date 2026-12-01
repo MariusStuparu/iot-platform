@@ -1,0 +1,6 @@
+[Unit]
+Description=Reboot the kiosk (nightly maintenance)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/reboot

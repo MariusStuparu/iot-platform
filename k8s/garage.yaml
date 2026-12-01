@@ -1,0 +1,158 @@
+# Garage S3-compatible object storage — the cold storage backend.
+# Runs on the QNAP (beehive) cluster, reached cross-cluster via node IP + NodePort
+# 61900 (S3 API), the address the archiver/ml services reach via STORAGE_ENDPOINT.
+#
+# Non-secret config lives in the ConfigMap below; the three sensitive tokens
+# (rpc_secret, admin_token, metrics_token) are injected from the iot-secrets
+# Secret via GARAGE_* env vars so they stay out of the ConfigMap.
+#
+# First-time bring-up requires a one-shot layout assignment + bucket/key
+# creation — see docs/garage-migration.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: garage-config
+  namespace: iot
+  labels:
+    app: garage
+data:
+  garage.toml: |
+    metadata_dir = "/var/lib/garage/meta"
+    data_dir = "/var/lib/garage/data"
+    db_engine = "lmdb"
+
+    # Periodic LMDB metadata snapshots for easier recovery (Garage v2 feature).
+    metadata_auto_snapshot_interval = "6h"
+
+    # Single-node deployment: one copy of every object.
+    # (Garage v2 dropped replication_mode in favour of replication_factor.)
+    replication_factor = 1
+
+    rpc_bind_addr = "[::]:3901"
+    # Single node only ever talks to itself over RPC.
+    rpc_public_addr = "127.0.0.1:3901"
+
+    [s3_api]
+    s3_region = "garage"
+    api_bind_addr = "[::]:3900"
+    root_domain = ".s3.garage"
+
+    [admin]
+    # Serves /health (unauthenticated liveness) and /metrics (gated by
+    # GARAGE_METRICS_TOKEN). The HTTP management API (bucket/key mutations) is
+    # intentionally NOT enabled: no admin_token is set, because all admin ops in
+    # this project go through the `garage` CLI over RPC (see docs/garage-migration.md).
+    # This keeps the NodePort-exposed admin port to health + token-gated metrics only.
+    api_bind_addr = "[::]:3903"
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: garage
+  namespace: iot
+  labels:
+    app: garage
+spec:
+  serviceName: garage
+  replicas: 1
+  selector:
+    matchLabels:
+      app: garage
+  template:
+    metadata:
+      labels:
+        app: garage
+    spec:
+      containers:
+        - name: garage
+          image: dxflrs/garage:v2.4.1
+          command: ["/garage"]
+          # --single-node (Garage v2.3.0) auto-creates the cluster layout on
+          # first start, removing the manual `garage layout assign`/`apply` step.
+          args: ["server", "--single-node"]
+          ports:
+            - containerPort: 3900
+              name: s3-api
+            - containerPort: 3901
+              name: rpc
+            - containerPort: 3903
+              name: admin
+          env:
+            - name: GARAGE_CONFIG_FILE
+              value: /etc/garage/garage.toml
+            - name: GARAGE_RPC_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: GARAGE_RPC_SECRET
+            # GARAGE_ADMIN_TOKEN intentionally omitted — leaving it unset disables
+            # the HTTP admin management API (we use the `garage` CLI over RPC).
+            - name: GARAGE_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: GARAGE_METRICS_TOKEN
+          volumeMounts:
+            - name: config
+              mountPath: /etc/garage
+            - name: data
+              mountPath: /var/lib/garage
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3903
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3903
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 25m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 512Mi
+      volumes:
+        - name: config
+          configMap:
+            name: garage-config
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 50Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: garage
+  namespace: iot
+  labels:
+    app: garage
+spec:
+  type: NodePort
+  selector:
+    app: garage
+  ports:
+    - name: s3-api
+      port: 3900
+      targetPort: 3900
+      nodePort: 61900
+    # The admin port is NodePort-exposed only because Prometheus runs in the
+    # SEPARATE rpi5-server cluster and probes /health cross-cluster via node IP
+    # (a ClusterIP would be unreachable from the other cluster). The HTTP admin
+    # management API is disabled (no admin_token) and /metrics is token-gated, so
+    # this port serves only health + token-gated metrics. Recommended hardening:
+    # restrict inbound 61903 on the QNAP host firewall to the rpi5-server node IP.
+    - name: admin
+      port: 3903
+      targetPort: 3903
+      nodePort: 61903

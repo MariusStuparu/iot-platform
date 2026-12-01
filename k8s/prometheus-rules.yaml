@@ -1,0 +1,117 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: iot-alerts
+  namespace: monitoring
+  labels:
+    release: monitoring    # must match Helm release name
+spec:
+  groups:
+    - name: iot.garage
+      rules:
+        # NOTE: Alertmanager is disabled (monitoring-values.yaml), so this rule
+        # is non-notifying — it only shows in the Prometheus UI. Email delivery
+        # for Garage uses the Grafana probe alert in grafana-alerts.yaml, which is
+        # the one muted during the NAS power-off window (00:30–08:30 local).
+        # This kube-state-metrics series also only exists if Garage runs in the
+        # Pi 5 cluster; the live Garage is on the separate QNAP cluster.
+        - alert: GarageDown
+          expr: kube_pod_container_status_ready{namespace="iot", container="garage"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Garage pod is not ready"
+            description: "The Garage pod in namespace iot has been not ready for more than 2 minutes."
+
+    - name: iot.archiver
+      rules:
+        - alert: ArchiverStale
+          # Fires if no successful archive run in the last ~25 hours (runs daily).
+          # Only fires once archiver_last_run_timestamp_seconds has been set (> 0).
+          expr: >
+            (time() - archiver_last_run_timestamp_seconds) > 90000
+            and
+            archiver_last_run_timestamp_seconds > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Archiver has not run successfully in over 25 hours"
+            description: "Last successful archive was {{ $value | humanizeDuration }} ago. Expected daily."
+
+        - alert: ArchiverRunFailed
+          expr: increase(archiver_run_errors_total[2h]) > 0
+          labels:
+            severity: critical
+          annotations:
+            summary: "Archiver run failed"
+            description: "The archiver encountered an error during an archive run in the last 2 hours."
+
+    - name: iot.ingester
+      rules:
+        - alert: FibaroBridgeStale
+          # Fires if no Fibaro HC3 sensor reading has been ingested in the last 1 hour.
+          # The HC3 FibaroMQTTBridge QuickApp is the primary data source; if it stops
+          # publishing, the whole platform (facts, LLM insights, dashboard) goes dark.
+          # The gauge is 0 until the first reading after an ingester start, so while it
+          # is 0 staleness is measured from the process start instead. A plain `> 0`
+          # guard was blind to a bridge that died *with* an ingester restart: on
+          # 2026-10-20 a k3s-wide restart left HC3 on a zombie socket for 5 days, gauge
+          # at 0 throughout, alert silent.
+          expr: >
+            (time() - (
+              ingester_last_fibaro_update_timestamp_seconds > 0
+              or process_start_time_seconds{job="ingester-metrics"}
+            )) > 3600
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Fibaro HC3 MQTT bridge has not sent a sensor reading in over 1 hour"
+            description: "No Fibaro sensor reading for {{ $value | humanizeDuration }} (since the ingester started, if it has seen none). The FibaroMQTTBridge QuickApp on the HC3 hub is likely stopped or on a dead connection: its own log can still say connected=true, so check mosquitto for a client on port 1884."
+
+        - alert: WeatherStationStale
+          # Fires if no WS90 update has been ingested in the last 1 hour. The WS90
+          # reports every ~5 min around the clock (max gap over 14 days: 5m00s), so
+          # 1h is 12 missed reports, not a quiet night.
+          # Same process-start fallback as FibaroBridgeStale: the old `> 0` guard was
+          # blind on 2026-11-06, when a power blackout dropped the WS90 off the Zigbee
+          # mesh and the ingester restarted with it — gauge at 0 for 5h, alert silent.
+          expr: >
+            (time() - (
+              ingester_last_weather_station_update_timestamp_seconds > 0
+              or process_start_time_seconds{job="ingester-metrics"}
+            )) > 3600
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Weather station has not sent an update in over 1 hour"
+            description: "No WS90 update for {{ $value | humanizeDuration }} (since the ingester started, if it has seen none). Check zigbee2mqtt on the Pi for route errors or a missing device_announce; a battery cycle or re-pair usually brings it back."
+
+    - name: iot.mailer
+      rules:
+        - alert: MailerStale
+          # The scheduler touches this gauge on every completed tick, including ticks
+          # where dedupe legitimately skipped a report — so >25h means the loop itself
+          # died, not that there was nothing to send.
+          # Only fires once mailer_last_run_timestamp_seconds has been set (> 0).
+          expr: >
+            (time() - mailer_last_run_timestamp_seconds) > 90000
+            and
+            mailer_last_run_timestamp_seconds > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Mailer has not completed a scheduler tick in over 25 hours"
+            description: "Last tick was {{ $value | humanizeDuration }} ago. Expected at least daily."
+
+        - alert: MailerSendFailed
+          expr: increase(mailer_run_errors_total[2h]) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "Mailer failed to build or send a report"
+            description: "A report claim was released after a failure in the last 2 hours. It will be retried on the next tick if still within MAIL_MAX_CATCHUP_HOURS."

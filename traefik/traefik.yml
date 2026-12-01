@@ -1,0 +1,33 @@
+log:
+  level: INFO
+
+api:
+  dashboard: true
+
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint: { to: websecure, scheme: https }
+  websecure:
+    address: ":443"
+    http:
+      tls:
+        certResolver: le
+        domains:
+          - main: "*.home.example.com"   # one wildcard certificate for every router on :443
+
+certificatesResolvers:
+  le:
+    acme:
+      email: admin@example.com
+      storage: /home/pi/traefik/letsencrypt/acme.json
+      dnsChallenge:
+        provider: cpanel
+        resolvers: ["1.1.1.1:53", "9.9.9.9:53"]   # check the challenge on public DNS, not Pi-hole
+
+providers:
+  file:
+    directory: /home/pi/traefik/dynamic
+    watch: true                  # route edits take effect without a restart

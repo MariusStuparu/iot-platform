@@ -1,0 +1,22 @@
+[project]
+name = "api"
+version = "0.6.5"
+description = "FastAPI query and processing API with a rule-based fact engine for the IoT sensor platform."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "alembic>=1.14,<2",
+    "asyncpg>=0.29,<1",
+    "fastapi>=0.141.1,<1",
+    "langchain[anthropic]>=1.2.10",
+    "prometheus-fastapi-instrumentator>=7.1.0",
+    "pydantic>=2.5,<3",
+    "pydantic-settings>=2.1,<3",
+    "pyyaml>=6.0,<7",
+    "sqlalchemy[asyncio]>=2.0.54,<3",
+    "structlog",
+    "uvicorn[standard]>=0.53.0,<1",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]

@@ -1,0 +1,462 @@
+# Grafana unified alerting provisioning — picked up by the Grafana sidecar.
+# Label grafana_alert: "1" causes the sidecar to load this ConfigMap automatically.
+#
+# NOTE: The datasource UID below ("prometheus") is the default for kube-prometheus-stack.
+# If alerts show "datasource not found", find the correct UID in Grafana:
+#   Connections → Data sources → Prometheus → copy the UID from the URL or settings page.
+# Then update the datasourceUid fields and reapply.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-iot-notification-policy
+  namespace: monitoring
+  labels:
+    grafana_alert: "1"
+data:
+  notificationpolicies.yaml: |
+    apiVersion: 1
+    policies:
+      - orgId: 1
+        receiver: email-iot-alerts
+        group_by: ['grafana_folder', 'alertname']
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 4h
+        routes:
+          # Alerts for resources that live on the NAS (Garage, DR replica) are
+          # expected to be unreachable while the NAS is powered off for cost
+          # optimisation (00:30–08:45 local). Mute notifications during that
+          # window. Any rule labelled nas_dependent="true" opts in — matching on
+          # the label rather than a specific alertname so renaming a rule (as
+          # MinIO Down → Garage Down) cannot silently un-mute it. The rules still
+          # evaluate and show as Alerting in Grafana; only email is suppressed.
+          # Alerts without the label use the parent route and are unaffected.
+          - receiver: email-iot-alerts
+            object_matchers:
+              - ['nas_dependent', '=', 'true']
+            mute_time_intervals:
+              - nas-powered-off
+            continue: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-iot-mute-timings
+  namespace: monitoring
+  labels:
+    grafana_alert: "1"
+data:
+  mutetimings.yaml: |
+    apiVersion: 1
+    muteTimes:
+      - orgId: 1
+        name: nas-powered-off
+        time_intervals:
+          # NAS (QNAP) is powered off daily for cost optimisation, taking Garage
+          # and the timescaledb-dr replica offline. Times are wall-clock local
+          # (location below), so this stays correct across the EET/EEST DST
+          # switch. The window does not cross midnight, so a single range works.
+          # End time is 08:45 rather than 08:30 to cover the NAS boot + service
+          # start lag after power-on.
+          - times:
+              - start_time: "00:30"
+                end_time: "08:45"
+            location: "Europe/Bucharest"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-iot-contact-points
+  namespace: monitoring
+  labels:
+    grafana_alert: "1"
+data:
+  contactpoints.yaml: |
+    apiVersion: 1
+    contactPoints:
+      - orgId: 1
+        name: email-iot-alerts
+        receivers:
+          - uid: iot-email-receiver
+            type: email
+            settings:
+              addresses: "${ALERT_EMAIL_TO}"
+              singleEmail: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-iot-alert-rules
+  namespace: monitoring
+  labels:
+    grafana_alert: "1"
+data:
+  alertrules.yaml: |
+    apiVersion: 1
+
+    # Tombstone for the pre-Garage rule. Grafana alert provisioning does NOT delete
+    # a rule just because it disappeared from this file — unlike dashboards, removed
+    # rules are left in place, and a rule whose query no longer resolves (here:
+    # `up{job="minio-health"}` after the job was renamed) then fires forever on
+    # noDataState: Alerting. The API cannot clean it up either: DELETE returns
+    # 409 alerting.provenanceMismatch ("needs 'file'") because the rule is
+    # file-provisioned, and X-Disable-Provenance does not override that.
+    # An explicit deleteRules entry is the only supported removal path.
+    # Safe to drop once every Grafana instance has provisioned this file at least once.
+    deleteRules:
+      - orgId: 1
+        uid: iot-minio-down
+      # Smoke sensor was pulled off the network (battery-only ingestion had
+      # already been the extent of its integration, see CLAUDE.md); the
+      # staleness alert has nothing left to watch and would fire forever.
+      - orgId: 1
+        uid: iot-smoke-sensor-stale
+
+    groups:
+      - orgId: 1
+        name: IoT Cold Storage
+        folder: IoT
+        interval: 1m
+        rules:
+          - uid: iot-garage-down
+            title: Garage Down
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 300
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  # Probes http://192.168.0.150:61903/health (Garage admin, beehive, separate cluster).
+                  # Prometheus sets up=1 on HTTP 200, up=0 on failure.
+                  expr: 'up{job="garage-health"}'
+                  instant: true
+                  refId: A
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  type: reduce
+                  refId: B
+                  expression: A
+                  reducer: last
+                  settings:
+                    mode: dropNN
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  refId: C
+                  expression: "B"
+                  conditions:
+                    - evaluator:
+                        params: [1]
+                        type: lt
+                      operator:
+                        type: and
+                      query:
+                        params: [C]
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+            for: 2m
+            labels:
+              severity: critical
+              # NAS hosting Garage is powered off 00:30–08:45 local; mute via the
+              # nas-powered-off mute timing (see notification policy route).
+              nas_dependent: "true"
+            annotations:
+              summary: "Garage is unreachable"
+              description: "Garage health probe at 192.168.0.150:61903 has been failing for more than 2 minutes."
+            noDataState: Alerting
+            execErrState: Error
+            isPaused: false
+            # `receiver` here enables Grafana's simplified routing: the rule gets an
+            # auto-generated route (matched on __grafana_receiver__) that is evaluated
+            # ahead of the hand-written policy tree, so the nas_dependent route below
+            # the root would never be reached. Repeat the mute timing here so the
+            # suppression holds on whichever path actually routes this alert; the
+            # nas_dependent label stays as the tree-level opt-in and for querying.
+            notificationSettings:
+              receiver: email-iot-alerts
+              mute_time_intervals:
+                - nas-powered-off
+
+          - uid: iot-archiver-stale
+            title: Archiver Stale
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 300
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  # Guard: multiply by 0 when metric==0 (archiver not yet run after deploy).
+                  # Matches the prometheus-rules.yaml guard: archiver_last_run_timestamp_seconds > 0
+                  expr: '(time() - archiver_last_run_timestamp_seconds) * (archiver_last_run_timestamp_seconds > bool 0)'
+                  instant: true
+                  refId: A
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  type: reduce
+                  refId: B
+                  expression: A
+                  reducer: last
+                  settings:
+                    mode: dropNN
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  refId: C
+                  expression: "B"
+                  conditions:
+                    - evaluator:
+                        params: [90000]
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params: [C]
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Archiver has not run successfully in over 25 hours"
+              description: "Last successful archive was more than 25 hours ago. Expected daily."
+            noDataState: NoData
+            execErrState: Error
+            isPaused: false
+            notificationSettings:
+              receiver: email-iot-alerts
+
+          # Counterpart to ArchiverStale in prometheus-rules.yaml, which had no
+          # Grafana rule. ArchiverStale only trips 25h after the last SUCCESS, so a
+          # run that fails at 07:00 UTC stays invisible until the following morning
+          # -- exactly how the 2026-08-01 Garage region/credential breakage was
+          # missed for two full days. This fires within ~2h of the failure itself.
+          - uid: iot-archiver-run-failed
+            title: Archiver Run Failed
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 7200
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  expr: 'increase(archiver_run_errors_total[2h])'
+                  instant: true
+                  refId: A
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  type: reduce
+                  refId: B
+                  expression: A
+                  reducer: last
+                  settings:
+                    mode: dropNN
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  refId: C
+                  expression: "B"
+                  conditions:
+                    - evaluator:
+                        params: [0]
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params: [C]
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+            for: 0m
+            labels:
+              severity: critical
+              nas_dependent: "true"
+            annotations:
+              summary: "Archiver run failed"
+              description: "The archiver encountered an error during an archive run in the last 2 hours. Check `just logs archiver` for the S3/DB error."
+            noDataState: NoData
+            execErrState: Error
+            isPaused: false
+            notificationSettings:
+              receiver: email-iot-alerts
+              mute_time_intervals:
+                - nas-powered-off
+
+          - uid: iot-fibaro-bridge-stale
+            title: Fibaro Bridge Stale
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 300
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  # While the gauge is 0 (no reading since the ingester started), measure from the
+                  # process start instead of suppressing; see the matching rule in prometheus-rules.yaml.
+                  expr: 'time() - (ingester_last_fibaro_update_timestamp_seconds > 0 or process_start_time_seconds{job="ingester-metrics"})'
+                  instant: true
+                  refId: A
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  type: reduce
+                  refId: B
+                  expression: A
+                  reducer: last
+                  settings:
+                    mode: dropNN
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  refId: C
+                  expression: "B"
+                  conditions:
+                    - evaluator:
+                        params: [3600]
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params: [C]
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Fibaro HC3 MQTT bridge has not sent a sensor reading in over 1 hour"
+              description: "The FibaroMQTTBridge QuickApp on the HC3 hub is likely stopped or disconnected. Facts, LLM insights, and the dashboard all go dark without it."
+            noDataState: NoData
+            execErrState: Error
+            isPaused: false
+            notificationSettings:
+              receiver: email-iot-alerts
+
+          - uid: iot-weather-station-stale
+            title: Weather Station Stale
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 300
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  # While the gauge is 0 (no WS90 message since the ingester started), measure from the
+                  # process start instead of suppressing; see the matching rule in prometheus-rules.yaml.
+                  expr: 'time() - (ingester_last_weather_station_update_timestamp_seconds > 0 or process_start_time_seconds{job="ingester-metrics"})'
+                  instant: true
+                  refId: A
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  type: reduce
+                  refId: B
+                  expression: A
+                  reducer: last
+                  settings:
+                    mode: dropNN
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  refId: C
+                  expression: "B"
+                  conditions:
+                    - evaluator:
+                        params: [3600]
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params: [C]
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Weather station has not sent an update in over 1 hour"
+              description: "No WS90 update for over 1 hour. It normally reports every ~5 min; check zigbee2mqtt on the Pi for route errors, then battery-cycle or re-pair the WS90."
+            noDataState: NoData
+            execErrState: Error
+            isPaused: false
+            notificationSettings:
+              receiver: email-iot-alerts
+
+          - uid: iot-tado-poller-stale
+            title: Tado Poller Stale
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 300
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  # Set on every successful poll, not only when a value changed — Tado
+                  # state is change-only in sensor_readings, so row recency cannot tell
+                  # "nothing changed" from "tado-local unreachable".
+                  expr: '(time() - ingester_last_tado_update_timestamp_seconds) * (ingester_last_tado_update_timestamp_seconds > bool 0)'
+                  instant: true
+                  refId: A
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  type: reduce
+                  refId: B
+                  expression: A
+                  reducer: last
+                  settings:
+                    mode: dropNN
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  refId: C
+                  expression: "B"
+                  conditions:
+                    - evaluator:
+                        params: [1800]
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params: [C]
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Ingester has not polled tado-local successfully in over 30 minutes"
+              description: "Heating, setpoint and open-window state are not being recorded, so the thermal assessment loses its heating masks. Check the tado-local pod and its NodePort."
+            noDataState: NoData
+            execErrState: Error
+            isPaused: false
+            notificationSettings:
+              receiver: email-iot-alerts

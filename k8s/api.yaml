@@ -1,0 +1,117 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: iot
+  labels:
+    app: api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      initContainers:
+        - name: wait-for-db
+          image: busybox:1.38
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for TimescaleDB..."
+              until nc -z timescaledb 5432; do sleep 2; done
+              echo "TimescaleDB is ready"
+      containers:
+        - name: api
+          image: mariusstuparu/iot-platform_api:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: DATABASE_URL
+            - name: MQTT_BROKER
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: MQTT_BROKER
+            - name: MQTT_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: MQTT_PORT
+            - name: FACT_ENGINE_INTERVAL
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: FACT_ENGINE_INTERVAL
+            - name: RULES_FILE
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: RULES_FILE
+            - name: API_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: API_HOST
+            - name: API_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: API_PORT
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 3
+            # failureThreshold 6 @ 20s period = ~2min tolerance. llm-analyst can
+            # peg 3+ of the node's ~4 cores for minutes at a time (its startup
+            # room-digest batch, one room at a time) — a tight threshold here
+            # kills a perfectly healthy api mid-contention instead of just
+            # waiting it out.
+            failureThreshold: 6
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 25
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              # 100m, not 25m: cpu.shares under contention are proportional to
+              # requests, not limits. At 25m vs llm-analyst's 500m request, api
+              # was outweighed 20:1 and starved whenever llm-analyst was busy.
+              cpu: 100m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: iot
+  labels:
+    app: api
+spec:
+  type: NodePort
+  selector:
+    app: api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+      nodePort: 30800

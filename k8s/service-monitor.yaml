@@ -1,0 +1,113 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: iot-api
+  namespace: monitoring
+  labels:
+    release: monitoring    # must match Helm release name
+spec:
+  namespaceSelector:
+    matchNames:
+      - iot
+  selector:
+    matchLabels:
+      app: api             # must match the Service label in k8s/api.yaml
+  endpoints:
+    - port: http           # must match the port name in the Service
+      interval: 60s
+      path: /metrics       # requires a /metrics endpoint in the API
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: iot-ingester
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - iot
+  selector:
+    matchLabels:
+      app: ingester
+  endpoints:
+    - port: metrics
+      interval: 60s
+      path: /metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: iot-ml-analyst
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - iot
+  selector:
+    matchLabels:
+      app: ml-analyst
+  endpoints:
+    - port: metrics
+      interval: 60s
+      path: /metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: iot-llm-analyst
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - iot
+  selector:
+    matchLabels:
+      app: llm-analyst
+  endpoints:
+    - port: metrics
+      interval: 60s
+      path: /metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: iot-archiver
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - iot
+  selector:
+    matchLabels:
+      app: archiver
+  endpoints:
+    - port: metrics
+      interval: 60s
+      path: /metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: iot-mailer
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - iot
+  selector:
+    matchLabels:
+      app: mailer
+  endpoints:
+    - port: metrics
+      interval: 60s
+      path: /metrics

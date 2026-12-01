@@ -1,0 +1,114 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: midea-bridge
+  namespace: iot
+  labels:
+    app: midea-bridge
+spec:
+  replicas: 1
+  # hostNetwork pins port 8001 on the node, so a RollingUpdate would try to
+  # start the new pod on a port the old one still holds. Every other Deployment
+  # in k8s/ already uses Recreate for the same reason.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: midea-bridge
+  template:
+    metadata:
+      labels:
+        app: midea-bridge
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: midea-bridge
+          image: mariusstuparu/iot-platform_midea-bridge:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8001
+          env:
+            - name: MIDEA_DEVICES
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: MIDEA_DEVICES
+            - name: MIDEA_POLL_INTERVAL
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: MIDEA_POLL_INTERVAL
+            - name: POSTGRES_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_HOST
+            - name: POSTGRES_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_PORT
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_DB
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 90
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 25m
+              # Raised from 24Mi/64Mi when asyncpg joined the runtime, then
+              # again after measuring the deployed pod at 103Mi working set —
+              # 64Mi would have OOMKilled outright, and 128Mi left only 20%
+              # headroom. The uv entrypoint builds the package at container
+              # start, which costs more than a plain `python -m` would.
+              # An OOMKill here is quiet: it looks like an unexplained restart,
+              # and every restart resets SessionTracker._seen, swallowing the
+              # first observation of each unit and the in-progress session's
+              # duration_seconds.
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 192Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: midea-bridge
+  namespace: iot
+  labels:
+    app: midea-bridge
+spec:
+  type: NodePort
+  selector:
+    app: midea-bridge
+  ports:
+    - port: 8001
+      targetPort: 8001
+      nodePort: 30804

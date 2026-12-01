@@ -1,0 +1,21 @@
+[project]
+name = "llm-analyst"
+version = "0.4.0"
+description = "LLM-powered home intelligence analyst — generates daily digests, anomaly insights, and thermal analysis from IoT sensor data."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "asyncpg>=0.29,<1",
+    "llama-cpp-python>=0.3.29,<1",
+    "pydantic-settings>=2.15.0,<3",
+    "prometheus-client>=0.20,<1",
+    "structlog",
+    "anthropic>=0.84,<1",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

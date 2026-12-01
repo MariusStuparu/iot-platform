@@ -1,0 +1,160 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingester
+  namespace: iot
+  labels:
+    app: ingester
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ingester
+  template:
+    metadata:
+      labels:
+        app: ingester
+    spec:
+      terminationGracePeriodSeconds: 60
+      initContainers:
+        - name: wait-for-db
+          image: busybox:1.38
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for TimescaleDB..."
+              until nc -z timescaledb 5432; do sleep 2; done
+              echo "TimescaleDB is ready"
+        - name: wait-for-mqtt
+          image: busybox:1.38
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for Mosquitto..."
+              until nc -z mosquitto 1883; do sleep 2; done
+              echo "Mosquitto is ready"
+      containers:
+        - name: ingester
+          image: mariusstuparu/iot-platform_ingester:latest
+          imagePullPolicy: IfNotPresent
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+          env:
+            - name: MQTT_BROKER
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: MQTT_BROKER
+            - name: MQTT_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: MQTT_PORT
+            - name: POSTGRES_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_HOST
+            - name: POSTGRES_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_PORT
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_DB
+            - name: Z2M_PLUGS
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: Z2M_PLUGS
+                  optional: true
+            # Plain env, not iot-secrets: neither is sensitive. NodePort on the node IP —
+            # the tado-local ClusterIP refused connections from pods (2026-10-14).
+            - name: TADO_LOCAL_URL
+              value: "http://192.168.0.219:30805"
+            # Tado zone -> the zone's HC3 "THERMO <name> setpoint" child id.
+            - name: TADO_ZONES
+              value: >-
+                [{"zone_id": 1, "device_id": 215, "name": "living", "room_id": 219, "room_name": "Sufragerie"},
+                {"zone_id": 2, "device_id": 224, "name": "parents", "room_id": 221, "room_name": "Dormitor Parinti"},
+                {"zone_id": 3, "device_id": 221, "name": "children", "room_id": 222, "room_name": "Dormitor Copii"},
+                {"zone_id": 4, "device_id": 218, "name": "bath1", "room_id": 224, "room_name": "Baie 1"}]
+            - name: HC3_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: HC3_HOST
+            - name: HC3_USER
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: HC3_USER
+            - name: HC3_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: HC3_PASSWORD
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - |
+                  test -f /tmp/health && test $(( $(date +%s) - $(stat -c %Y /tmp/health 2>/dev/null || echo 0) )) -lt 120
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - test -f /tmp/health
+            initialDelaySeconds: 45
+            periodSeconds: 10
+            timeoutSeconds: 3
+          ports:
+            - name: metrics
+              containerPort: 9100
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingester-metrics
+  namespace: iot
+  labels:
+    app: ingester
+spec:
+  selector:
+    app: ingester
+  ports:
+    - name: metrics
+      port: 9100
+      targetPort: 9100

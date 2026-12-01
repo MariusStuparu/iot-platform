@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly kiosk reboot, timed inside the NAS's existing 00:30-08:45 local power-off window
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

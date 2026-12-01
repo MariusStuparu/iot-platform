@@ -1,0 +1,111 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ml-analyst
+  namespace: iot
+  labels:
+    app: ml-analyst
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ml-analyst
+  template:
+    metadata:
+      labels:
+        app: ml-analyst
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: rpi5-server
+      initContainers:
+        - name: wait-for-db
+          image: busybox:1.38
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for TimescaleDB..."
+              until nc -z timescaledb 5432; do sleep 2; done
+              echo "TimescaleDB is ready"
+      containers:
+        - name: ml-analyst
+          image: mariusstuparu/iot-platform_ml-analyst:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: POSTGRES_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_HOST
+            - name: POSTGRES_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_PORT
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_DB
+            - name: STORAGE_ENDPOINT
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: STORAGE_ENDPOINT
+            - name: STORAGE_BUCKET
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: STORAGE_BUCKET
+            - name: STORAGE_SECURE
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: STORAGE_SECURE
+            - name: STORAGE_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: STORAGE_ACCESS_KEY
+            - name: STORAGE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: STORAGE_SECRET_KEY
+          ports:
+            - name: metrics
+              containerPort: 9100
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ml-analyst-metrics
+  namespace: iot
+  labels:
+    app: ml-analyst
+spec:
+  selector:
+    app: ml-analyst
+  ports:
+    - name: metrics
+      port: 9100
+      targetPort: 9100

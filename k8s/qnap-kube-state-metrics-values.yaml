@@ -1,0 +1,13 @@
+# kube-state-metrics on the QNAP/beehive cluster — scraped cross-cluster by
+# the single Prometheus on rpi5-server (see additionalScrapeConfigs in
+# k8s/monitoring-values.yaml). No local Prometheus/Grafana on this cluster.
+service:
+  type: NodePort
+  nodePort: 61081
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    cpu: 50m
+    memory: 64Mi

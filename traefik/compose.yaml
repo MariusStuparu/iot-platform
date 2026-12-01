@@ -1,0 +1,10 @@
+services:
+  traefik:
+    image: traefik:v3.4.1
+    network_mode: host            # can reach 127.0.0.1 services and the QNAP directly
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./dynamic:/etc/traefik/dynamic:ro
+      - ./letsencrypt:/letsencrypt  # acme.json (certificate + key) is stored here

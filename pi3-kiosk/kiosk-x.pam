@@ -1,0 +1,9 @@
+# Minimal PAM service for kiosk.service's PAMName=kiosk-x. Grants a logind
+# session (via pam_systemd) so Xorg can get VT/graphics-mode permission,
+# without any of /etc/pam.d/login's interactive-authentication machinery -
+# see the comment in kiosk.service for why the full "login" service breaks
+# a systemd User=-driven launch.
+auth     required  pam_permit.so
+account  required  pam_permit.so
+session  required  pam_env.so
+session  required  pam_systemd.so

@@ -1,0 +1,66 @@
+http:
+  routers:
+    traefik:
+      rule: Host(`traefik.home.example.com`)
+      service: api@internal
+    pihole:
+      rule: Host(`pihole.home.example.com`)
+      service: pihole
+      middlewares: [pihole-admin]
+    grafana:
+      rule: Host(`grafana.home.example.com`)
+      service: grafana
+    z2m:
+      rule: Host(`z2m.home.example.com`)
+      service: z2m
+    dash:
+      rule: Host(`dash.home.example.com`)
+      service: dash
+    beehive:                     # running on the QNAP
+      rule: Host(`beehive.home.example.com`)
+      service: beehive
+    plex:
+      rule: Host(`plex.home.example.com`)
+      service: plex
+    rtorrent:
+      rule: Host(`rtorrent.home.example.com`)
+      service: rtorrent
+    hc3:
+      rule: Host(`hc3.home.example.com`)
+      service: hc3
+
+  middlewares:
+    pihole-admin:
+      redirectRegex:
+        regex: "^https://([^/]+)/?$"
+        replacement: "https://${1}/admin/"
+
+  services:
+    pihole:
+      loadBalancer: { servers: [ { url: "http://127.0.0.1:8081" } ] }
+    grafana:
+      loadBalancer: { servers: [ { url: "http://127.0.0.1:30807" } ] }
+    z2m:
+      loadBalancer: { servers: [ { url: "http://127.0.0.1:8080" } ] }
+    dash:
+      loadBalancer: { servers: [ { url: "http://127.0.0.1:30880" } ] }
+    beehive:
+      loadBalancer:
+        serversTransport: insecure
+        servers:  [ { url: "https://192.168.0.150:50443" } ]
+    plex:
+      loadBalancer:
+        serversTransport: insecure
+        servers: [ { url: "https://192.168.0.150:32400" } ]
+    rtorrent:
+      loadBalancer:
+        serversTransport: insecure
+        servers: [ { url: "https://192.168.0.150:6008" } ]
+    hc3:
+      loadBalancer:
+        serversTransport: insecure
+        servers: [ { url: "https://192.168.0.218" } ]
+
+  serversTransports:
+    insecure:
+      insecureSkipVerify: true

@@ -1,0 +1,149 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mailer
+  namespace: iot
+  labels:
+    app: mailer
+spec:
+  replicas: 1
+  # Recreate, not RollingUpdate: k3s rolling updates are unreliable here, and two
+  # concurrent schedulers could both claim-and-send around a boundary.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mailer
+  template:
+    metadata:
+      labels:
+        app: mailer
+    spec:
+      initContainers:
+        - name: wait-for-db
+          image: busybox:1.38
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for TimescaleDB..."
+              until nc -z timescaledb 5432; do sleep 2; done
+              echo "TimescaleDB is ready"
+      containers:
+        - name: mailer
+          image: mariusstuparu/iot-platform_mailer:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: POSTGRES_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_HOST
+            - name: POSTGRES_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_PORT
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_DB
+            # SMTP: the same credentials Grafana uses, duplicated into iot-secrets
+            # because a Secret cannot be read across namespaces (Grafana's copy lives
+            # in `monitoring`). Change both or neither.
+            - name: SMTP_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: SMTP_HOST
+            - name: SMTP_USER
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: SMTP_USER
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: SMTP_PASSWORD
+            - name: SMTP_FROM
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: SMTP_FROM
+            - name: MAIL_TO
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: MAIL_TO
+            # SMTP_HOST carries host:port; :465 with Grafana's NoStartTLS means
+            # implicit TLS. Flip to starttls + SMTP_PORT 587 if the handshake fails.
+            - name: SMTP_TLS_MODE
+              value: "implicit"
+            - name: SMTP_PORT
+              value: "465"
+            - name: SMTP_TIMEOUT_SECONDS
+              value: "30"
+            - name: MAIL_TZ
+              value: "Europe/Bucharest"
+            # Send times are local wall-clock in MAIL_TZ, so they hold across DST.
+            # Daily at 10:00 local = 07:00 UTC (summer) / 08:00 UTC (winter) — after
+            # llm-analyst's 06:00 UTC battery run, so every fact already exists.
+            - name: MAIL_DAILY_HOUR
+              value: "10"
+            - name: MAIL_DAILY_MINUTE
+              value: "0"
+            - name: MAIL_MONTHLY_HOUR
+              value: "10"
+            - name: MAIL_MONTHLY_MINUTE
+              value: "30"
+            - name: MAIL_MONTHLY_DAY
+              value: "1"
+            # Bounds the startup catch-up: a report more overdue than this is dropped
+            # rather than sent late. Without it, every pod restart risks a stale send.
+            - name: MAIL_MAX_CATCHUP_HOURS
+              value: "12"
+            - name: MAIL_DRY_RUN
+              value: "0"
+            - name: MAIL_SUBJECT_PREFIX
+              value: "[Home]"
+            - name: MAIL_ANOMALY_LIMIT
+              value: "15"
+            - name: MAIL_CHART_ENABLED
+              value: "1"
+          ports:
+            - name: metrics
+              containerPort: 9100
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailer-metrics
+  namespace: iot
+  labels:
+    app: mailer
+spec:
+  selector:
+    app: mailer
+  ports:
+    - name: metrics
+      port: 9100
+      targetPort: 9100

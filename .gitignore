@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.venv/
+venv/
+env/
+
+# Environment
+.env
+
+# Docker
+mosquitto/data/
+mosquitto/log/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Alembic
+alembic/versions/__pycache__/
+
+# Secrets
+k8s/secrets.yaml
+k8s/monitoring-secrets.yaml
+tado-local/tado-local.db
+
+# Claude
+.claude/settings.local.json
+.remember/
+PROMPT.md
+
+# Misc
+db/tools.sql
+fibaro/FibaroDemoThermo.lua
+
+# Per-app image digests captured by `just push`, consumed by `just deploy`
+# (see justfile) — local state only, not meant to be shared or committed.
+.just-cache/
