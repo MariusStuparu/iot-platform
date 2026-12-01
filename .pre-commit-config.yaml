@@ -1,0 +1,19 @@
+# Enable once per clone:  just hooks   (or: uv run pre-commit install)
+#
+# pre-commit stashes unstaged changes before running, so the type check sees
+# exactly what is being committed — a partial `git add -p` cannot slip a broken
+# commit past this. Bypass a single commit with `git commit --no-verify`.
+repos:
+  - repo: local
+    hooks:
+      - id: pyright
+        name: pyright (just typecheck)
+        entry: just typecheck
+        language: system
+        # Pyright resolves the whole project from [tool.pyright] in
+        # pyproject.toml; handing it a subset of files would lose the
+        # cross-module inference that catches these errors in the first place.
+        pass_filenames: false
+        # Only worth the ~2s on commits that can actually change the result.
+        # toml is included so edits to [tool.pyright] itself re-run the check.
+        types_or: [python, toml]

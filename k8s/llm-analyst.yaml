@@ -1,0 +1,175 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: llm-models-pvc
+  namespace: iot
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: download-model
+  namespace: iot
+spec:
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: downloader
+          image: curlimages/curl:8.22.0
+          command:
+            - sh
+            - -c
+            - |
+              MODEL_PATH="/models/qwen3-4b-instruct-2507-Q4_K_M.gguf"
+              if [ -f "$MODEL_PATH" ]; then
+                echo "Model already exists, skipping download"
+                exit 0
+              fi
+              echo "Downloading Qwen3 4B Instruct 2507 Q4_K_M (~2.3 GiB)..."
+              curl -fL -o "$MODEL_PATH.part" \
+                "https://huggingface.co/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+              mv "$MODEL_PATH.part" "$MODEL_PATH"
+              echo "Download complete"
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: llm-models-pvc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-analyst
+  namespace: iot
+  labels:
+    app: llm-analyst
+spec:
+  replicas: 1
+  # RollingUpdate would surge a second 3Gi pod before terminating the old one,
+  # which cannot be scheduled on the 8 GB Pi — the rollout wedges as Pending.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: llm-analyst
+  template:
+    metadata:
+      labels:
+        app: llm-analyst
+    spec:
+      initContainers:
+        - name: wait-for-db
+          image: busybox:1.38
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for TimescaleDB..."
+              until nc -z timescaledb 5432; do sleep 2; done
+              echo "TimescaleDB is ready"
+        - name: wait-for-model
+          image: busybox:1.38
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for model file..."
+              until [ -f /models/qwen3-4b-instruct-2507-Q4_K_M.gguf ]; do sleep 5; done
+              echo "Model file found"
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      containers:
+        - name: llm-analyst
+          image: mariusstuparu/iot-platform_llm-analyst:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: POSTGRES_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_HOST
+            - name: POSTGRES_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_PORT
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_DB
+            - name: MODEL_PATH
+              value: /models/qwen3-4b-instruct-2507-Q4_K_M.gguf
+              # Rollback: /models/phi-3.5-mini-Q2_K.gguf is still on the PVC
+            - name: KNOWLEDGE_FILE
+              value: /app/llm-analyst/knowledge/devices.json
+            - name: CLAUDE_ENABLED
+              value: "0"            # Claude A/B shadow arm disabled; set to "1" to re-enable
+            - name: CLAUDE_MODEL
+              value: "claude-haiku-4-5"
+            - name: CLAUDE_DAILY_REQUEST_CAP
+              value: "50"
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: ANTHROPIC_API_KEY
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+          ports:
+            - name: metrics
+              containerPort: 9100
+          resources:
+            requests:
+              cpu: 500m
+              memory: 3Gi
+            limits:
+              # 3500m, not 3000m: MODEL_THREADS=3 inference threads plus the
+              # asyncio loop and metrics server contend for exactly 3 cores,
+              # leaving 73% of cgroup periods throttled.
+              cpu: 3500m
+              # 5Gi, not 4Gi: ~3.1 GiB anon (weights + KV cache) left too
+              # little room for the mmap'd model's page cache — the cgroup hit
+              # its limit 3606 times, evicting model pages mid-inference.
+              memory: 5Gi
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: llm-models-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-analyst-metrics
+  namespace: iot
+  labels:
+    app: llm-analyst
+spec:
+  selector:
+    app: llm-analyst
+  ports:
+    - name: metrics
+      port: 9100
+      targetPort: 9100

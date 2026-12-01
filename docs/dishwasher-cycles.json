@@ -1,0 +1,183 @@
+{
+  "device_id": 61,
+  "device_note": "Dishwasher smart plug (PLUG dishes, FGWP102 energy meter, room: Bucatarie)",
+  "analysis_saved_at": "2026-05-07T08:00:00Z",
+  "analysis_saved_at_local": "2026-05-07T11:00:00+03:00",
+  "data_source": "TimescaleDB sensor_readings, 1-min resolution power readings (property='power', unit='W')",
+  "methodology": {
+    "cycle_detection": "gap > 600s between active readings (power > 20W) marks a new cycle",
+    "cycle_filter": "cycles shorter than 3 min excluded as noise",
+    "energy_calculation": "Riemann sum: SUM(power_w * gap_sec) / 3600000 kWh; first-reading gap clamped to cycle_start to exclude inter-cycle standby",
+    "phases": {
+      "heating": "power >= 1500W (resistance heating element)",
+      "motor": "20W <= power < 1500W (pump, spray arms, drain motor)",
+      "standby": "power < 20W within cycle window (fill pauses, door lock, end-of-cycle)"
+    }
+  },
+  "programs": {
+    "program_1": {
+      "label": "Auto 45-65°C",
+      "temperature_c": "45-65",
+      "cycles": [
+        {
+          "date": "2026-05-02",
+          "start_local": "11:48:57",
+          "end_local": "13:00:29",
+          "duration_min": 72,
+          "avg_power_w": 596.1,
+          "peak_power_w": 2033.0,
+          "energy_kwh": 0.734,
+          "phases": {
+            "heating_min": 21,
+            "heating_avg_w": 1946,
+            "motor_high_min": 0,
+            "motor_low_min": 44,
+            "standby_min": 6,
+            "total_readings": 38
+          }
+        }
+      ],
+      "summary": {
+        "cycle_count": 1,
+        "avg_duration_min": 72,
+        "avg_energy_kwh": 0.734,
+        "total_energy_kwh": 0.734,
+        "avg_heating_min": 21
+      }
+    },
+    "program_2": {
+      "label": "All wash with fast end option",
+      "temperature_c": "45-65",
+      "cycles": [
+        {
+          "date": "2026-05-03",
+          "start_local": "10:39:42",
+          "end_local": "12:33:32",
+          "duration_min": 114,
+          "avg_power_w": 585.8,
+          "peak_power_w": 2060.4,
+          "energy_kwh": 1.250,
+          "phases": {
+            "heating_min": 36,
+            "heating_avg_w": 1984,
+            "motor_high_min": 0,
+            "motor_low_min": 44,
+            "standby_min": 33,
+            "total_readings": 57
+          }
+        }
+      ],
+      "summary": {
+        "cycle_count": 1,
+        "avg_duration_min": 114,
+        "avg_energy_kwh": 1.250,
+        "total_energy_kwh": 1.250,
+        "avg_heating_min": 36
+      }
+    },
+    "program_4": {
+      "label": "Quick 1 hour",
+      "temperature_c": "unknown",
+      "cycles": [
+        {
+          "date": "2026-05-07",
+          "start_local": "09:06:46",
+          "end_local": "09:53:06",
+          "duration_min": 46,
+          "avg_power_w": 1051.8,
+          "peak_power_w": 2006.0,
+          "energy_kwh": 0.912,
+          "phases": {
+            "heating_min": 30,
+            "heating_avg_w": 1977,
+            "motor_high_min": 0,
+            "motor_low_min": 12,
+            "standby_min": 4,
+            "total_readings": 25
+          }
+        }
+      ],
+      "summary": {
+        "cycle_count": 1,
+        "avg_duration_min": 46,
+        "avg_energy_kwh": 0.912,
+        "total_energy_kwh": 0.912,
+        "avg_heating_min": 30
+      }
+    },
+    "program_3": {
+      "label": "Eco 50°C",
+      "temperature_c": "50",
+      "cycles": [
+        {
+          "date": "2026-05-03",
+          "start_local": "16:43:18",
+          "end_local": "19:00:16",
+          "duration_min": 137,
+          "avg_power_w": 360.4,
+          "peak_power_w": 2023.9,
+          "energy_kwh": 1.070,
+          "phases": {
+            "heating_min": 30,
+            "heating_avg_w": 1911,
+            "motor_high_min": 0,
+            "motor_low_min": 91,
+            "standby_min": 14,
+            "total_readings": 72
+          }
+        }
+      ],
+      "summary": {
+        "cycle_count": 1,
+        "avg_duration_min": 137,
+        "avg_energy_kwh": 1.070,
+        "total_energy_kwh": 1.070,
+        "avg_heating_min": 30
+      }
+    }
+  },
+  "comparison": {
+    "program_1_vs_program_2": {
+      "energy_diff_kwh": 0.516,
+      "energy_diff_pct": 70.3,
+      "duration_diff_min": 42,
+      "heating_diff_min": 15,
+      "note": "All wash runs 42 min longer and uses 70% more energy than Auto. Heating time rises from 21 to 36 min (+15 min), accounting for ~0.49 kWh of the 0.52 kWh gap. The extra motor time (+26 min, 44 vs ~18 min) covers the extended wash/rinse stages. The 'fast end' option likely cuts the heated-dry tail — without it, heating would probably exceed 40 min."
+    },
+    "program_1_vs_program_3": {
+      "energy_diff_kwh": 0.336,
+      "energy_diff_pct": 45.8,
+      "duration_diff_min": 65,
+      "heating_diff_min": 9,
+      "note": "Eco 50° runs 65 min longer and uses 46% more energy than Auto despite targeting a similar wash temperature. The extra 9 min of heating accounts for ~0.29 kWh; the remaining ~0.05 kWh comes from 47 additional motor minutes. Eco trades runtime for fewer, shorter heat pulses — the lower avg power (360W vs 596W) reflects this extended low-intensity profile."
+    },
+    "program_2_vs_program_3": {
+      "energy_diff_kwh": -0.180,
+      "energy_diff_pct": -14.4,
+      "duration_diff_min": 23,
+      "heating_diff_min": -6,
+      "note": "Eco 50° uses 14% less energy than All wash despite running 23 min longer. It spends 6 fewer minutes on resistance heating (30 vs 36 min), saving ~0.19 kWh on the most power-hungry phase. The extra time is absorbed by motor stages (91 vs 44 min) drawing ~50-70W — effectively trading high-power heat for low-power mechanical work."
+    },
+    "program_1_vs_program_4": {
+      "energy_diff_kwh": 0.178,
+      "energy_diff_pct": 24.3,
+      "duration_diff_min": -26,
+      "heating_diff_min": 9,
+      "note": "Quick 1-hour completes 26 min faster than Auto but uses 24% more energy. The extra 9 min of heating at ~1977W adds ~0.30 kWh, only partially offset by a 32 min reduction in motor runtime (12 vs 44 min). Quick trades efficiency for speed — the shorter cycle compresses more heating into less time."
+    },
+    "program_2_vs_program_4": {
+      "energy_diff_kwh": -0.338,
+      "energy_diff_pct": -27.0,
+      "duration_diff_min": -68,
+      "heating_diff_min": -6,
+      "note": "Quick 1-hour uses 27% less energy and finishes 68 min faster than All wash. It spends 6 fewer minutes on resistance heating and dramatically less time in motor stages (12 vs 44 min). For lighter loads, Quick delivers comparable cleaning with a material energy and time saving."
+    },
+    "program_3_vs_program_4": {
+      "energy_diff_kwh": -0.158,
+      "energy_diff_pct": -14.8,
+      "duration_diff_min": -91,
+      "heating_diff_min": 0,
+      "note": "Quick 1-hour beats Eco 50° on both time (-91 min) and energy (-15%) despite identical heating duration (30 min each at ~1977W vs ~1911W). The saving comes entirely from motor stages — 12 vs 91 min. Eco's extended low-power mechanical work is the real energy driver, not heat. For this machine, Quick is more efficient than Eco when the wash load allows it."
+    }
+  }
+}

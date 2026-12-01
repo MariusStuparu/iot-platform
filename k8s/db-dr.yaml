@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: timescaledb-dr
+  namespace: iot
+  labels:
+    app: timescaledb-dr
+spec:
+  serviceName: timescaledb-dr
+  replicas: 1
+  selector:
+    matchLabels:
+      app: timescaledb-dr
+  template:
+    metadata:
+      labels:
+        app: timescaledb-dr
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: qnap-k3s-q186b09436
+      containers:
+        - name: timescaledb-dr
+          image: mariusstuparu/iot-platform_db:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 5432
+              name: postgres
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_DB
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 5
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: timescaledb-dr
+  namespace: iot
+  labels:
+    app: timescaledb-dr
+spec:
+  type: ClusterIP
+  selector:
+    app: timescaledb-dr
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432

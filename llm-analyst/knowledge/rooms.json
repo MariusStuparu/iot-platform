@@ -1,0 +1,144 @@
+{
+  "rooms": [
+    {
+      "room_id": 219,
+      "room_name": "Sufragerie",
+      "room_type": "living room",
+      "room_surface": 20.4,
+      "window_placement": "N",
+      "adjacent_rooms": [
+        220,
+        223,
+        225
+      ],
+      "room_size": {
+        "X": 3.4,
+        "Y": 6.0,
+        "Z": 2.5
+      },
+      "notes": "Has one glass door opening into the open terace (room_id = 225), one window facing North and one internal door into the hallway (room_id = 223). Room contains many electronic devices."
+    },
+    {
+      "room_id": 220,
+      "room_name": "Bucatarie",
+      "room_type": "kitchen",
+      "room_surface": 11.13,
+      "window_placement": "N",
+      "adjacent_rooms": [
+        219,
+        223,
+        225
+      ],
+      "room_size": {
+        "X": 3.18,
+        "Y": 3.5,
+        "Z": 2.5
+      },
+      "notes": "Has one glass door opening into the open terace (room_id = 225) and one internal door into the hallway (room_id = 223). Cooking activities are regular here, door into balcony often open. Ventilation hood over owen is in recirculation mode (no tube going outside)."
+    },
+    {
+      "room_id": 221,
+      "room_name": "Dormitor Parinti",
+      "room_type": "bedroom",
+      "room_surface": 12.0,
+      "window_placement": "S",
+      "adjacent_rooms": [
+        222
+      ],
+      "room_size": {
+        "X": 3.0,
+        "Y": 4.0,
+        "Z": 2.5
+      },
+      "notes": "Has one internal glass door opening into a closed balcony, facing South, and one internal door into the hallway (room_id = 223)."
+    },
+    {
+      "room_id": 222,
+      "room_name": "Dormitor Copii",
+      "room_type": "bedroom",
+      "room_surface": 17.64,
+      "window_placement": "S",
+      "adjacent_rooms": [
+        221,
+        224
+      ],
+      "room_size": {
+        "X": 3.55,
+        "Y": 4.97,
+        "Z": 2.5
+      },
+      "notes": "Has one window facing South, and one internal door into the hallway (room_id = 223)."
+    },
+    {
+      "room_id": 223,
+      "room_name": "Hol intrare",
+      "room_type": "hallway",
+      "room_surface": 10.08,
+      "adjacent_rooms": [
+        219,
+        220,
+        224
+      ],
+      "room_size": {
+        "X": 7.0,
+        "Y": 1.44,
+        "Z": 2.5
+      },
+      "notes": "Entrance hallway, has the main door opening into outside hallway common areas. No windows, Z-shaped."
+    },
+    {
+      "room_id": 224,
+      "room_name": "Baie 1",
+      "room_type": "bathroom",
+      "room_surface": 3.87,
+      "adjacent_rooms": [
+        222,
+        223
+      ],
+      "room_size": {
+        "X": 1.65,
+        "Y": 2.35,
+        "Z": 2.5
+      },
+      "notes": "Main bathroom, contains bathtub. Has a single door into the hallway (room_id = 223)."
+    },
+    {
+      "room_id": 225,
+      "room_name": "Exterior",
+      "room_type": "terrace",
+      "room_surface": 7.7,
+      "adjacent_rooms": [
+        219,
+        220
+      ],
+      "notes": "Open terrace facing North, with doors into the kitchen (room_id = 220) to  and living room (room_id = 219)."
+    },
+    {
+      "room_id": 226,
+      "room_name": "Balcon",
+      "room_type": "balcony",
+      "adjacent_rooms": [
+        221
+      ],
+      "notes": "Balcony facing South, with door into the parents bedroom (room_id = 221). Closed with thermic glass panels, but semi-outdoor: one window is usually kept open for ventilation, so its temperature follows outdoor conditions with a lag and normally sits several °C below the indoor rooms (warmer on sunny afternoons, as it faces South). A low or falling balcony temperature is expected, not heat loss, thermal leakage or an anomaly."
+    },
+    {
+      "room_id": 227,
+      "room_name": "Baie 2",
+      "room_type": "bathroom",
+      "notes": "Second bathroom."
+    }
+  ],
+  "notes": "All sensor placement coordinates assume (0, 0, 0) is in the South-West corner of the room, at the floor level. X axis is W-E, Y axis is S-N, Z axis is down-up. Distance values are in meters, surface values are in square meters.",
+  "global_variables": {
+    "person_b_is_home": "Boolean presence flag for household member B (set by FibaroHomePresence geofence scene).",
+    "person_a_is_home": "Boolean presence flag for household member A (set by FibaroHomePresence geofence scene).",
+    "is_vacation": "Boolean for school vacation period. When true, schedule-driven automations use the weekend times only.",
+    "morning_time": "Weekday hour at which morning automations run.",
+    "morning_time_weekend": "Weekend hour at which morning automations run.",
+    "night_time": "Weekday hour at which night automations run.",
+    "night_time_weekend": "Weekend hour at which night automations run.",
+    "AC_AUTOMATIC": "Boolean that enables automatic on/off cycles for the Midea A/C device.",
+    "AC_SETPOINT": "The cooling set point for the Midea A/C automation."
+  }
+}

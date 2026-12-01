@@ -1,0 +1,218 @@
+{
+  "device_id": 193,
+  "device_note": "Washing machine smart plug (FGWP102 energy meter)",
+  "analysis_saved_at": "2026-04-25T11:10:00Z",
+  "analysis_saved_at_local": "2026-04-25T14:10:00+03:00",
+  "data_source": "TimescaleDB sensor_readings, 1-min resolution power readings (property='power', unit='W')",
+  "methodology": {
+    "cycle_detection": "gap > 600s between active readings (power > 20W) marks a new cycle",
+    "cycle_filter": "cycles shorter than 3 min excluded as noise",
+    "energy_calculation": "Riemann sum: SUM(power_w * gap_sec) / 3600000 kWh; first-reading gap clamped to cycle_start to exclude inter-cycle standby"
+  },
+  "programs": {
+    "program_1": {
+      "label": "Mixed colors, 40°C, 1200 rpm, some with extra rinse",
+      "temperature_c": 40,
+      "cycles": [
+        {
+          "date": "2026-04-24",
+          "start_local": "09:16:28",
+          "end_local": "11:03:08",
+          "duration_min": 107,
+          "avg_power_w": 284.7,
+          "peak_power_w": 1735.0,
+          "energy_kwh": 0.501,
+          "phases": {
+            "heating_min": 13,
+            "heating_avg_w": 1696,
+            "motor_high_min": 0,
+            "motor_low_min": 61,
+            "standby_min": 30,
+            "total_readings": 104
+          }
+        },
+        {
+          "date": "2026-04-24",
+          "start_local": "13:29:02",
+          "end_local": "15:06:48",
+          "duration_min": 98,
+          "avg_power_w": 308.9,
+          "peak_power_w": 1765.0,
+          "energy_kwh": 0.519,
+          "phases": {
+            "heating_min": 13,
+            "heating_avg_w": 1689,
+            "motor_high_min": 3,
+            "motor_low_min": 57,
+            "standby_min": 21,
+            "total_readings": 94
+          }
+        },
+        {
+          "date": "2026-04-24",
+          "start_local": "18:07:08",
+          "end_local": "18:59:33",
+          "duration_min": 52,
+          "avg_power_w": 482.6,
+          "peak_power_w": 1823.0,
+          "energy_kwh": 0.422,
+          "phases": {
+            "heating_min": 12,
+            "heating_avg_w": 1770,
+            "motor_high_min": 5,
+            "motor_low_min": 21,
+            "standby_min": 14,
+            "total_readings": 52
+          }
+        }
+      ],
+      "summary": {
+        "cycle_count": 3,
+        "avg_duration_min": 86,
+        "avg_energy_kwh": 0.481,
+        "total_energy_kwh": 1.442,
+        "avg_heating_min": 12.7
+      }
+    },
+    "program_2": {
+      "label": "Dark colors, 30°C, 1200 rpm",
+      "temperature_c": 30,
+      "cycles": [
+        {
+          "date": "2026-04-25",
+          "start_local": "11:27:36",
+          "end_local": "12:57:16",
+          "duration_min": 90,
+          "avg_power_w": 136.5,
+          "peak_power_w": 1721.0,
+          "energy_kwh": 0.198,
+          "phases": {
+            "heating_min": 4,
+            "heating_avg_w": 1688,
+            "motor_high_min": 3,
+            "motor_low_min": 36,
+            "standby_min": 42,
+            "total_readings": 85
+          }
+        }
+      ],
+      "summary": {
+        "cycle_count": 1,
+        "avg_duration_min": 90,
+        "avg_energy_kwh": 0.198,
+        "total_energy_kwh": 0.198,
+        "avg_heating_min": 4
+      }
+    },
+    "program_3": {
+      "label": "Quick wash, 40°C, 1200 rpm",
+      "temperature_c": 40,
+      "cycles": [
+        {
+          "date": "2026-04-25",
+          "start_local": "13:18:25",
+          "end_local": "14:03:46",
+          "duration_min": 45,
+          "avg_power_w": 515.7,
+          "peak_power_w": 1727.0,
+          "energy_kwh": 0.382,
+          "phases": {
+            "heating_min": 12,
+            "heating_avg_w": 1691,
+            "motor_high_min": 2,
+            "motor_low_min": 17,
+            "standby_min": 13,
+            "total_readings": 44
+          }
+        }
+      ],
+      "summary": {
+        "cycle_count": 1,
+        "avg_duration_min": 45,
+        "avg_energy_kwh": 0.382,
+        "total_energy_kwh": 0.382,
+        "avg_heating_min": 12
+      }
+    },
+    "program_4": {
+      "label": "Cotton, 60°C, 1200 rpm",
+      "temperature_c": 60,
+      "cycles": [
+        {
+          "date": "2026-04-29",
+          "start_local": "12:23:45",
+          "end_local": "14:01:30",
+          "duration_min": 98,
+          "avg_power_w": 699.4,
+          "peak_power_w": 1810.0,
+          "energy_kwh": 0.915,
+          "phases": {
+            "heating_min": 27,
+            "heating_avg_w": 1741,
+            "motor_high_min": 0,
+            "motor_low_min": 48,
+            "standby_min": 0,
+            "total_readings": 75
+          }
+        }
+      ],
+      "summary": {
+        "cycle_count": 1,
+        "avg_duration_min": 98,
+        "avg_energy_kwh": 0.915,
+        "total_energy_kwh": 0.915,
+        "avg_heating_min": 27
+      }
+    }
+  },
+  "comparison": {
+    "program_1_vs_program_2": {
+      "temp_diff_c": -10,
+      "energy_diff_kwh": -0.283,
+      "energy_diff_pct": -58.8,
+      "duration_diff_min": 4,
+      "heating_diff_min": -8.7,
+      "note": "Same duration, 10°C lower. 59% energy saving is almost entirely heating: 30°C only needs 4 min to reach target vs 13 min at 40°C. Motor cost is similar."
+    },
+    "program_1_vs_program_3": {
+      "temp_diff_c": 0,
+      "energy_diff_kwh": -0.099,
+      "energy_diff_pct": -20.6,
+      "duration_diff_min": -41,
+      "heating_diff_min": -0.7,
+      "note": "Same temperature (40°C), same heating time (~13 min). 21% saving comes entirely from cutting wash/rinse/spin motor time by ~47 min. Heating cost is identical — only the mechanical cycle is shorter."
+    },
+    "program_2_vs_program_3": {
+      "temp_diff_c": 10,
+      "energy_diff_kwh": 0.184,
+      "energy_diff_pct": 92.9,
+      "duration_diff_min": -45,
+      "heating_diff_min": 8,
+      "note": "10°C higher and 45 min shorter, yet costs 93% more. Confirms that heating dominates: 8 extra minutes of the 1690W element outweighs all the motor energy saved by the shorter cycle."
+    },
+    "program_4_vs_program_1": {
+      "temp_diff_c": 20,
+      "energy_diff_kwh": 0.434,
+      "energy_diff_pct": 90.2,
+      "duration_diff_min": 12,
+      "heating_diff_min": 14.3,
+      "note": "20°C hotter, 90% more energy. The heating phase doubles from ~13 min to 27 min, accounting for almost all extra cost (~0.40 kWh more from heating alone). Motor cost is similar."
+    },
+    "program_4_vs_program_2": {
+      "temp_diff_c": 30,
+      "energy_diff_kwh": 0.717,
+      "energy_diff_pct": 362.1,
+      "duration_diff_min": 8,
+      "heating_diff_min": 23.0,
+      "note": "Same duration, 30°C hotter, yet costs 4.6× more. Heating time rises from 4 min to 27 min — 23 extra minutes of the ~1740W element is nearly the entire difference. Motor profiles are almost identical."
+    },
+    "program_4_vs_program_3": {
+      "temp_diff_c": 20,
+      "energy_diff_kwh": 0.533,
+      "energy_diff_pct": 139.5,
+      "duration_diff_min": 53,
+      "heating_diff_min": 15.0,
+      "note": "Both 40-vs-60°C full-cotton cycles. 60°C costs 2.4× more driven by 15 extra heating minutes plus 53 extra motor minutes — the longest cycle in the dataset with no standby pauses."
+    }
+  }
+}

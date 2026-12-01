@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tado-local
+  namespace: iot
+  labels:
+    app: tado-local
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tado-local
+  template:
+    metadata:
+      labels:
+        app: tado-local
+    spec:
+      initContainers:
+        - name: fix-permissions
+          image: busybox:1.38
+          command: ["sh", "-c", "chown 1000:1000 /data"]
+          volumeMounts:
+            - name: tado-data
+              mountPath: /data
+      containers:
+        - name: tado-local
+          image: mariusstuparu/iot-platform_tado-local:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 4407
+          env:
+            - name: TADO_LOCAL_BRIDGE
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: TADO_LOCAL_BRIDGE
+                  optional: true
+            - name: TADO_LOCAL_PIN
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: TADO_LOCAL_PIN
+                  optional: true
+          volumeMounts:
+            - name: tado-data
+              mountPath: /data
+          livenessProbe:
+            tcpSocket:
+              port: 4407
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /zones
+              port: 4407
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      volumes:
+        - name: tado-data
+          persistentVolumeClaim:
+            claimName: tado-local-data
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tado-local-data
+  namespace: iot
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tado-local
+  namespace: iot
+  labels:
+    app: tado-local
+spec:
+  type: NodePort
+  selector:
+    app: tado-local
+  ports:
+    - port: 4407
+      targetPort: 4407
+      nodePort: 30805

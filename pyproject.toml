@@ -1,0 +1,94 @@
+[project]
+name = "iot-sensor-platform"
+version = "0.2.0"
+requires-python = ">=3.14"
+# Default: installs all service dependencies for local dev
+dependencies = [
+    # --- shared ---
+    "asyncpg>=0.29,<1",
+    "fastapi>=0.141.1",
+    "pydantic>=2.13.5,<3",
+    "pydantic-settings>=2.15.0,<3",
+    "structlog",
+    "httpx>=0.27,<1",
+    "langchain>=1.4.2",
+    "sqlalchemy>=2.0.54",
+    # --- modules ---
+    "api",
+    "ingester",
+    "archiver",
+    "midea-bridge",
+    "llm-analyst",
+    "mailer",
+    "ml",
+    "ml-analyst",
+    "weather-bridge",
+]
+
+[dependency-groups]
+dev = [
+    "asyncpg-stubs",
+    "uv>=0.12.18",
+    "pytest>=8,<9",
+    "pytest-asyncio>=1.4.0,<2",
+    "pre-commit>=4.6.2,<5",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+
+# Pyright is the single source of truth for types — PyCharm's own type
+# inspections are disabled in .idea/inspectionProfiles/Project_Default.xml so
+# the two engines can't disagree. Run with `just typecheck`.
+# Tests are excluded on purpose: they inject duck-typed fakes (see
+# llm-analyst/tests/test_claude_provider.py) that no nominal checker can verify.
+[tool.pyright]
+typeCheckingMode = "standard"
+pythonVersion = "3.14"
+venvPath = "."
+venv = ".venv"
+include = [
+    "api",
+    "archiver",
+    "ingester",
+    "llm-analyst",
+    "mailer",
+    "midea-bridge",
+    "ml",
+    "ml-analyst",
+    "weather-bridge",
+]
+exclude = [
+    "**/tests/**",
+    "**/__pycache__/**",
+    "**/.venv/**",
+    "api/alembic/versions/**",
+]
+
+[tool.uv]
+required-version = ">=0.10.9"
+package = false
+
+[tool.uv.workspace]
+members = [
+    "midea-bridge",
+    "ingester",
+    "archiver",
+    "api",
+    "llm-analyst",
+    "mailer",
+    "ml",
+    "ml-analyst",
+    "weather-bridge",
+]
+
+[tool.uv.sources]
+api            = { workspace = true }
+archiver       = { workspace = true }
+ingester       = { workspace = true }
+llm-analyst    = { workspace = true }
+mailer         = { workspace = true }
+ml             = { workspace = true }
+ml-analyst     = { workspace = true }
+midea-bridge   = { workspace = true }
+weather-bridge = { workspace = true }

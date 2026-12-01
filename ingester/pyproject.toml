@@ -1,0 +1,19 @@
+[project]
+name = "ingester"
+version = "0.9.8"
+description = "MQTT subscriber and REST fallback that writes sensor data from a Fibaro HC3 hub into TimescaleDB."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "aiomqtt>=2.3,<3",
+    "apscheduler>=3.10,<4",
+    "asyncpg>=0.29,<1",
+    "httpx>=0.27,<1",
+    "pydantic>=2.13.5,<3",
+    "pydantic-settings>=2.1,<3",
+    "prometheus-client>=0.20,<1",
+    "structlog",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]

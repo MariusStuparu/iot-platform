@@ -1,0 +1,32 @@
+[Unit]
+Description=Grafana kiosk display
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# PAMName=login (the obvious choice for "launch X on a console") is wrong
+# here: it expects an interactive console authentication, not a
+# pre-authenticated User=. Combined with TTYPath+StandardInput=tty on this
+# systemd (257), it left the process running as root instead of kiosk AND
+# hung waiting on stdin from a physical console no one is at.
+#
+# The Xorg on this OS is not setuid and requires a real logind session to
+# get VT/graphics-mode permission (group membership on /dev/tty1 alone is
+# not enough) - so PAM can't just be dropped either. PAMName=kiosk-x points
+# at a minimal custom PAM service (pi3-kiosk/kiosk-x.pam) that grants a
+# logind session via pam_systemd without any interactive auth stack, giving
+# Xorg what it needs without login's baggage.
+User=kiosk
+Group=kiosk
+PAMName=kiosk-x
+TTYPath=/dev/tty1
+StandardInput=tty
+Environment=HOME=/home/kiosk
+StandardOutput=journal
+StandardError=journal
+Restart=always
+RestartSec=3
+ExecStart=/usr/bin/startx -- -nocursor
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: weather-bridge
+  namespace: iot
+  labels:
+    app: weather-bridge
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: weather-bridge
+  template:
+    metadata:
+      labels:
+        app: weather-bridge
+    spec:
+      initContainers:
+        - name: wait-for-mqtt
+          image: busybox:1.38
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for Mosquitto..."
+              until nc -z mosquitto 1883; do sleep 2; done
+              echo "Mosquitto is ready"
+      containers:
+        - name: weather-bridge
+          image: mariusstuparu/iot-platform_weather-bridge:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8090
+              name: http
+          env:
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: MQTT_BROKER
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: MQTT_BROKER
+            - name: MQTT_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: MQTT_PORT
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: 8090
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8090
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 50m
+              memory: 96Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: weather-bridge
+  namespace: iot
+  labels:
+    app: weather-bridge
+spec:
+  type: NodePort
+  selector:
+    app: weather-bridge
+  ports:
+    - name: http
+      port: 8090
+      targetPort: 8090
+      nodePort: 30806

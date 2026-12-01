@@ -1,0 +1,219 @@
+# ------------------------------------------------------------------
+# kube-prometheus-stack — lightweight config for RPi 5 (ARM64)
+# ------------------------------------------------------------------
+
+# --- Disable components we don't need ---
+alertmanager:
+  enabled: false
+
+grafana:
+  enabled: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+  service:
+    type: NodePort
+    nodePort: 30807
+  # Admin credentials live in a Secret created out-of-band, NOT in this file.
+  # A committed `adminPassword` drifts the moment anyone changes the password in
+  # the UI: Grafana's DB is updated but the Secret is not, and the alert sidecar —
+  # which authenticates with the Secret's value to call Grafana's provisioning
+  # reload API — starts getting 401. The symptom is silent: provisioned alert
+  # rules land on disk and never take effect until the pod happens to restart.
+  #
+  # Create/rotate with (password never enters git):
+  #   PW=$(openssl rand -base64 24 | tr -d '/+=' | head -c 28)
+  #   kubectl -n monitoring create secret generic grafana-admin-credentials \
+  #     --from-literal=admin-user=admin --from-literal=admin-password="$PW" \
+  #     --dry-run=client -o yaml | kubectl apply -f -
+  #   kubectl -n monitoring exec deploy/monitoring-grafana -c grafana -- \
+  #     grafana cli --homepath /usr/share/grafana admin reset-admin-password "$PW"
+  #
+  # Read it back with:
+  #   kubectl -n monitoring get secret grafana-admin-credentials \
+  #     -o jsonpath='{.data.admin-password}' | base64 -d
+  #
+  # NOTE: the reset-admin-password step is required. GF_SECURITY_ADMIN_PASSWORD is
+  # only applied when the admin user is first created; on an existing install it is
+  # ignored, so changing the Secret alone would recreate the very mismatch above.
+  admin:
+    existingSecret: grafana-admin-credentials
+    userKey: admin-user
+    passwordKey: admin-password
+  # Disable chown init container — causes Back-off restarts on k3s ARM due to PVC permission constraints
+  initChownData:
+    enabled: false
+  persistence:
+    enabled: true
+    size: 1Gi
+  # Inject SMTP credentials from monitoring-secrets (not committed to git)
+  envFromSecret: monitoring-secrets
+  grafana.ini:
+    server:
+      root_url: "http://192.168.0.219:30807"
+    smtp:
+      enabled: true
+      host: "${SMTP_HOST}"
+      user: "${SMTP_USER}"
+      password: "${SMTP_PASSWORD}"
+      from_address: "${SMTP_FROM}"
+      from_name: "IoT Grafana"
+      startTLS_policy: NoStartTLS
+    # Anonymous, Viewer-only access for the Pi 3 kiosk display (see
+    # docs/superpowers/specs/2026-08-06-monitoring-kiosk-design.md). Viewer
+    # role cannot edit dashboards, alert rules, or data sources — this is a
+    # read-only hole in an otherwise LAN-trusted setup, consistent with how
+    # Mosquitto's anonymous listener and the unauthenticated node-exporter/
+    # kube-state-metrics endpoints are already trusted LAN-wide.
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
+  sidecar:
+    dashboards:
+      enabled: true
+    datasources:
+      enabled: true
+    alerts:
+      enabled: true
+      label: grafana_alert
+      labelValue: "1"
+
+prometheus:
+  prometheusSpec:
+    # Mount the Garage metrics bearer token at
+    # /etc/prometheus/secrets/garage-metrics-token/token. Kept in a Secret rather
+    # than inline below, because additionalScrapeConfigs values are committed to git.
+    # Create it with:
+    #   kubectl -n monitoring create secret generic garage-metrics-token \
+    #     --from-literal=token="$(kubectl --context default -n iot get secret iot-secrets \
+    #       -o jsonpath='{.data.GARAGE_METRICS_TOKEN}' | base64 -d)"
+    secrets:
+      - garage-metrics-token
+    additionalScrapeConfigs:
+      # Garage runs on the beehive cluster, so kube-state-metrics here cannot see it —
+      # reach it over the LAN via node IP + NodePort instead.
+      #
+      # NOTE: scrape /metrics, NOT /health. A static_configs job is a metrics scraper,
+      # not an HTTP status check: it parses the response body as Prometheus exposition
+      # format. Garage's /health returns the prose "Garage is fully operational", which
+      # fails to parse ("strconv.ParseFloat: parsing \"is\""), so up=0 even when Garage
+      # is perfectly healthy. (The old backend's /minio/health/live worked only because it
+      # returns an empty body.) /metrics returns real exposition format, so up=1 is
+      # meaningful — and it carries actual Garage telemetry as a bonus.
+      # It is token-gated (403 without), hence the credentials_file below.
+      - job_name: garage-health
+        metrics_path: /metrics
+        scrape_interval: 30s
+        authorization:
+          type: Bearer
+          credentials_file: /etc/prometheus/secrets/garage-metrics-token/token
+        static_configs:
+          - targets:
+              - 192.168.0.150:61903
+      # kube-state-metrics/node-exporter on beehive — no local Prometheus there,
+      # so these are reached the same cross-cluster way as garage-health above.
+      # Unlike Garage's admin API, neither carries a bearer token: this matches
+      # how rpi5-server's own kube-state-metrics/node-exporter are already
+      # trusted LAN-wide with no gate in front of them.
+      #
+      # Both report up == 0 during 00:30-08:45 local — the QNAP box is powered
+      # off then (see the nas-powered-off mute timing in k8s/grafana-alerts.yaml).
+      # That is expected, not a fault.
+      - job_name: beehive-kube-state-metrics
+        metrics_path: /metrics
+        scrape_interval: 60s
+        static_configs:
+          - targets:
+              - 192.168.0.150:61081
+      - job_name: beehive-node-exporter
+        metrics_path: /metrics
+        scrape_interval: 60s
+        static_configs:
+          - targets:
+              - 192.168.0.150:61100
+    retention: 7d
+    retentionSize: "2GB"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
+    # Scrape less frequently to save CPU
+    scrapeInterval: 60s
+    evaluationInterval: 60s
+  service:
+    type: NodePort
+    nodePort: 30808
+
+# --- Lightweight exporters ---
+kubeStateMetrics:
+  enabled: true
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 50m
+      memory: 64Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      cpu: 50m
+      memory: 32Mi
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+  # Disable admission webhooks to reduce resource usage
+  admissionWebhooks:
+    enabled: false
+  tls:
+    enabled: false
+
+kubelet:
+  serviceMonitor:
+    https: true
+    insecureSkipVerify: true
+    cAdvisor: true
+
+# --- Disable built-in Grafana dashboards we don't need ---
+defaultRules:
+  create: true
+  rules:
+    alertmanager: false
+    etcd: false
+    kubeProxy: false
+
+# --- Disable etcd and kube-proxy monitoring (not exposed in k3s by default) ---
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false

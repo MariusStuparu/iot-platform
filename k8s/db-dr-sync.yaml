@@ -1,0 +1,78 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: db-dr-sync
+  namespace: iot
+  labels:
+    app: db-dr-sync
+spec:
+  schedule: "0 7 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: db-dr-sync
+              image: mariusstuparu/iot-platform_db:latest
+              imagePullPolicy: Always
+              env:
+                - name: POSTGRES_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: iot-secrets
+                      key: POSTGRES_USER
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: iot-secrets
+                      key: POSTGRES_PASSWORD
+                - name: POSTGRES_DB
+                  valueFrom:
+                    secretKeyRef:
+                      name: iot-secrets
+                      key: POSTGRES_DB
+                - name: SOURCE_HOST
+                  value: "192.168.0.219"
+                - name: SOURCE_PORT
+                  value: "30801"
+              command:
+                - sh
+                - -c
+                - |
+                  set -e
+                  export PGPASSWORD="$POSTGRES_PASSWORD"
+
+                  echo "[1/6] Dumping primary database..."
+                  pg_dump -h "$SOURCE_HOST" -p "$SOURCE_PORT" -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f /tmp/backup.dump
+                  echo "Dump complete: $(du -sh /tmp/backup.dump | cut -f1)"
+
+                  echo "[2/6] Terminating active connections on DR replica..."
+                  psql -h timescaledb-dr -U "$POSTGRES_USER" -d postgres -c \
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$POSTGRES_DB' AND pid <> pg_backend_pid();"
+
+                  echo "[3/6] Dropping and recreating DR database..."
+                  psql -h timescaledb-dr -U "$POSTGRES_USER" -d postgres -c "DROP DATABASE IF EXISTS \"$POSTGRES_DB\";"
+                  psql -h timescaledb-dr -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE \"$POSTGRES_DB\";"
+
+                  echo "[4/6] Creating timescaledb extension..."
+                  psql -h timescaledb-dr -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE EXTENSION IF NOT EXISTS timescaledb;"
+
+                  echo "[5/6] Running timescaledb_pre_restore..."
+                  psql -h timescaledb-dr -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT timescaledb_pre_restore();"
+
+                  echo "[6/6] Restoring dump to DR replica..."
+                  pg_restore -h timescaledb-dr -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-privileges --no-owner /tmp/backup.dump
+
+                  echo "Running timescaledb_post_restore..."
+                  psql -h timescaledb-dr -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT timescaledb_post_restore();"
+
+                  echo "Sync complete."
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi

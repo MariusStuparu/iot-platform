@@ -1,0 +1,17 @@
+[project]
+name = "archiver"
+version = "0.9.0"
+description = "Cold storage exporter that moves aging sensor data from TimescaleDB to S3-compatible object storage as Parquet files."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "asyncpg>=0.29,<1",
+    "minio>=7.2,<8",
+    "pydantic-settings>=2.15.0,<3",
+    "pyarrow>=18.0,<24",
+    "prometheus-client>=0.20,<1",
+    "structlog",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]

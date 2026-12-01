@@ -1,0 +1,149 @@
+rules:
+  # --- Temperature aggregates ---
+  - name: avg_temperature
+    fact_type: avg_temperature
+    source: temp_hour_avg
+    lookback_seconds: 10800
+    description: "{device_name} ({room_name}): avg temperature {avg_value:.1f}°C"
+    cooldown_seconds: 3600
+    condition:
+      operator: any
+
+  - name: temperature_spike
+    fact_type: temperature_spike
+    source: temp_hour_avg
+    lookback_seconds: 10800
+    description: "{device_name} ({room_name}): max temperature {max_value:.1f}°C spike detected"
+    cooldown_seconds: 3600
+    condition:
+      column: max_value
+      operator: gt
+      threshold: 27.0
+
+  - name: low_temperature
+    fact_type: low_temperature
+    source: temp_hour_avg
+    lookback_seconds: 10800
+    description: "{device_name} ({room_name}): min temperature {min_value:.1f}°C is low"
+    cooldown_seconds: 3600
+    condition:
+      column: min_value
+      operator: lt
+      threshold: 19.0
+
+  # --- Motion aggregates ---
+  - name: high_motion_activity
+    fact_type: high_motion_activity
+    source: motion_hourly
+    lookback_seconds: 10800
+    description: "{device_name} ({room_name}): {sample_count} motion events in the last hour"
+    cooldown_seconds: 3600
+    condition:
+      column: sample_count
+      operator: gt
+      threshold: 10
+
+  # --- Hue lights aggregates ---
+  - name: lights_frequently_on
+    fact_type: lights_frequently_on
+    source: hue_lights_hourly
+    lookback_seconds: 10800
+    description: "{device_name} ({room_name}): light turned on {on_count} times in the last hour"
+    cooldown_seconds: 3600
+    condition:
+      column: on_count
+      operator: gt
+      threshold: 5
+
+  - name: high_brightness
+    fact_type: high_brightness
+    source: hue_lights_hourly
+    lookback_seconds: 10800
+    description: "{device_name} ({room_name}): avg brightness {avg_brightness:.0f}% is high"
+    cooldown_seconds: 3600
+    condition:
+      column: avg_brightness
+      operator: gt
+      threshold: 75.0
+
+  # --- Exterior sensors ---
+  - name: exterior_temperature
+    fact_type: exterior_temperature
+    source: exterior_sensors
+    lookback_seconds: 10800
+    description: "{device_name}: avg exterior temperature {avg_value:.1f}°C (min {min_value:.1f}°C, max {max_value:.1f}°C)"
+    cooldown_seconds: 3600
+    filter:
+      device_type: "TEMP"
+    condition:
+      operator: any
+
+  - name: exterior_humidity
+    fact_type: exterior_humidity
+    source: exterior_sensors
+    lookback_seconds: 10800
+    description: "{device_name}: avg exterior humidity {avg_value:.1f}% (min {min_value:.1f}%, max {max_value:.1f}%)"
+    cooldown_seconds: 3600
+    filter:
+      device_type: "HUMID"
+    condition:
+      operator: any
+
+  - name: exterior_luminosity
+    fact_type: exterior_luminosity
+    source: exterior_sensors
+    lookback_seconds: 10800
+    description: "{device_name}: avg exterior luminosity {avg_value:.1f} lux (min {min_value:.1f}, max {max_value:.1f})"
+    cooldown_seconds: 3600
+    filter:
+      device_type: "LUX"
+    condition:
+      operator: any
+
+  - name: exterior_pressure
+    fact_type: exterior_pressure
+    source: exterior_sensors
+    lookback_seconds: 10800
+    description: "{device_name}: avg exterior pressure {avg_value:.1f} hPa (min {min_value:.1f}, max {max_value:.1f})"
+    cooldown_seconds: 3600
+    filter:
+      device_type: "BARO"
+    condition:
+      operator: any
+
+  # --- Weather station ---
+  - name: high_wind_speed
+    fact_type: high_wind_speed
+    source: exterior_sensors
+    lookback_seconds: 10800
+    description: "{device_name}: avg wind {avg_value:.1f} m/s (max {max_value:.1f})"
+    cooldown_seconds: 3600
+    filter:
+      device_name: "WEATHER WS90 Wind Speed"
+    condition:
+      column: max_value
+      operator: gt
+      threshold: 10.0
+
+  - name: high_uv_index
+    fact_type: high_uv_index
+    source: exterior_sensors
+    lookback_seconds: 10800
+    description: "{device_name}: UV index max {max_value:.0f} (high exposure)"
+    cooldown_seconds: 3600
+    filter:
+      device_name: "WEATHER WS90 UV Index"
+    condition:
+      column: max_value
+      operator: gt
+      threshold: 6.0
+
+  # --- Ingestion errors ---
+  - name: ingestion_error
+    fact_type: ingestion_error
+    source: ingestion_errors
+    lookback_seconds: 300
+    description: "Ingestion error from {source}: {error}"
+    cooldown_seconds: 600
+    condition:
+      operator: any

@@ -1,0 +1,7 @@
+# cpanel-ddns settings — sourced by cpanel-ddns.sh. No secrets here: the API
+# token lives only in /jffs/addons/cpanel-ddns/token on the router.
+CPANEL_BASE_URL=https://cpanel.example.com:2083
+CPANEL_USERNAME=cpanel_user
+ZONE=example.com
+RECORD=home
+TTL=300

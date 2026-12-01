@@ -1,0 +1,10 @@
+{
+    "runtime.version": "Lua 5.3",
+    "diagnostics.globals": [
+        "fibaro",
+        "QuickApp"
+    ],
+    "diagnostics.disable": [
+        "undefined-global"
+    ]
+}

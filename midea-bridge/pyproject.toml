@@ -1,0 +1,22 @@
+[project]
+name = "midea-bridge"
+version = "0.1.0"
+description = "FastAPI bridge for Midea air conditioning units, exposing a REST API for Fibaro HC3 integration."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "asyncpg>=0.29,<1",
+    "fastapi>=0.141.1",
+    "msmart-ng>=2026.3.0",
+    "pydantic>=2.5,<3",
+    "pydantic-settings>=2.5.0",
+    "structlog>=26.1.0",
+    "uvicorn[standard]>=0.53.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

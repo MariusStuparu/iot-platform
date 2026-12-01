@@ -1,0 +1,128 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: archiver
+  namespace: iot
+  labels:
+    app: archiver
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: archiver
+  template:
+    metadata:
+      labels:
+        app: archiver
+    spec:
+      initContainers:
+        - name: wait-for-db
+          image: busybox:1.38
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for TimescaleDB..."
+              until nc -z timescaledb 5432; do sleep 2; done
+              echo "TimescaleDB is ready"
+        - name: wait-for-garage
+          image: busybox:1.38
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for Garage (S3)..."
+              until nc -z 192.168.0.150 61900; do sleep 2; done
+              echo "Garage is ready"
+      containers:
+        - name: archiver
+          image: mariusstuparu/iot-platform_archiver:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: POSTGRES_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_HOST
+            - name: POSTGRES_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_PORT
+            - name: STORAGE_ENDPOINT
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: STORAGE_ENDPOINT
+            - name: STORAGE_BUCKET
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: STORAGE_BUCKET
+            - name: STORAGE_SECURE
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: STORAGE_SECURE
+            - name: ARCHIVE_AFTER_DAYS
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: ARCHIVE_AFTER_DAYS
+            - name: ARCHIVE_SCHEDULE_HOUR
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: ARCHIVE_SCHEDULE_HOUR
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: POSTGRES_DB
+            - name: STORAGE_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: STORAGE_ACCESS_KEY
+            - name: STORAGE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: iot-secrets
+                  key: STORAGE_SECRET_KEY
+          ports:
+            - name: metrics
+              containerPort: 9100
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: archiver-metrics
+  namespace: iot
+  labels:
+    app: archiver
+spec:
+  selector:
+    app: archiver
+  ports:
+    - name: metrics
+      port: 9100
+      targetPort: 9100
