@@ -65,7 +65,7 @@ spec:
     spec:
       containers:
         - name: garage
-          image: dxflrs/garage:v2.4.1
+          image: dxflrs/garage:v2.5.0
           command: ["/garage"]
           # --single-node (Garage v2.3.0) auto-creates the cluster layout on
           # first start, removing the manual `garage layout assign`/`apply` step.
