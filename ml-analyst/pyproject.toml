@@ -13,7 +13,7 @@ dependencies = [
     "pydantic-settings>=2.15.0,<3",
     "prometheus-client>=0.20,<1",
     "structlog",
-    "tzdata>=2024.1",
+    "tzdata>=2026.6",
 ]
 
 [tool.setuptools.packages.find]
