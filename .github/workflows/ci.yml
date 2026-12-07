@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
 
       # Python itself comes from .python-version (3.14.3); uv installs it.
-      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
@@ -80,7 +80,7 @@ jobs:
 
       # 5.3 is what the HC3 runs. `just test-lua` locally uses whatever `lua` is
       # installed (5.5 on the dev Mac); this job is the check against the real one.
-      - uses: leafo/gh-actions-lua@6919171ccf181b826f44b9bca76307b577217377 # v13.0.0
+      - uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13.1.0
         with:
           luaVersion: "5.3"
 
