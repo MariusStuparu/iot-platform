@@ -5,7 +5,7 @@ description = "FastAPI bridge for Midea air conditioning units, exposing a REST 
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    "asyncpg>=0.29,<1",
+    "asyncpg>=0.32.0,<1",
     "fastapi>=0.141.1",
     "msmart-ng>=2026.3.0",
     "pydantic>=2.5,<3",
