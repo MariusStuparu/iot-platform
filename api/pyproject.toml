@@ -15,7 +15,7 @@ dependencies = [
     "pyyaml>=6.0,<7",
     "sqlalchemy[asyncio]>=2.0.54,<3",
     "structlog",
-    "uvicorn[standard]>=0.53.0,<1",
+    "uvicorn[standard]>=0.55.0,<1",
 ]
 
 [tool.setuptools.packages.find]
