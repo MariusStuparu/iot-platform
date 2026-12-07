@@ -5,7 +5,7 @@ description = "LLM-powered home intelligence analyst — generates daily digests
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    "asyncpg>=0.29,<1",
+    "asyncpg>=0.32.0,<1",
     "llama-cpp-python>=0.3.29,<1",
     "pydantic-settings>=2.15.0,<3",
     "prometheus-client>=0.20,<1",
