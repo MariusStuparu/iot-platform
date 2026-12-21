@@ -5,7 +5,7 @@ description = "Mac-side training toolchain for the ml-analyst model bundle (anom
 requires-python = ">=3.12"
 dependencies = [
     "asyncpg>=0.29,<1",
-    "scikit-learn>=1.9.1,<2",
+    "scikit-learn>=1.10.0,<2",
     "joblib>=1.3,<2",
     "minio>=7.2,<8",
     "numpy>=2.0,<3",
